@@ -25,6 +25,7 @@ import (
 	"github.com/JayveerPrajapati/kern/internal/lenses"
 	"github.com/JayveerPrajapati/kern/internal/llm"
 	mcpgov "github.com/JayveerPrajapati/kern/internal/mcp/gov"
+	"github.com/JayveerPrajapati/kern/internal/mcp/lsp"
 	"github.com/JayveerPrajapati/kern/internal/mcp/mcpargs"
 	"github.com/JayveerPrajapati/kern/internal/mcp/provenance"
 	"github.com/JayveerPrajapati/kern/internal/profiles"
@@ -1008,7 +1009,31 @@ func Explore(ctx context.Context, ix *index.Index, gvc mcpgov.GovContext, args m
 	if maxTokens > 0 {
 		return rendered, nil
 	}
+	if lspSection := lspEnrichSection(ctx, ix.Root, rep.Definition.File, rep.Definition.Line, args); lspSection != "" {
+		rendered += lspSection
+	}
 	return rendered + FreshnessFooter(args, ix), nil
+}
+
+func lspEnrichSection(ctx context.Context, root, file string, line int, args map[string]any) string {
+	if mcpargs.ArgString(args, "lsp") != "true" && os.Getenv("KERN_LSP_ENRICH") != "1" {
+		return ""
+	}
+	locs, srvName := lsp.ResolveSymbolReferences(ctx, root, file, line, 1)
+	if len(locs) == 0 {
+		return ""
+	}
+	var sb strings.Builder
+	sb.WriteString(fmt.Sprintf("\n\n## LSP References (%s)\n", srvName))
+	limit := min(len(locs), 15)
+	for i := 0; i < limit; i++ {
+		loc := locs[i]
+		sb.WriteString(fmt.Sprintf("- %s:%d:%d\n", loc.File, loc.Line, loc.Col))
+	}
+	if len(locs) > limit {
+		sb.WriteString(fmt.Sprintf("... (%d more)\n", len(locs)-limit))
+	}
+	return sb.String()
 }
 
 // qualifyCallees replaces the report's callee list with the QUALIFIED names

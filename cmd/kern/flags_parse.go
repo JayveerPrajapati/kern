@@ -238,6 +238,8 @@ func (p *flagParser) parseCoreFlag(name, inline string, hasInline bool, i *int, 
 		p.setBool(&p.f.headroomGate, "--headroom-gate", inline, hasInline)
 	case "--calibration":
 		p.setBool(&p.f.calibration, "--calibration", inline, hasInline)
+	case "--fix":
+		p.setBool(&p.f.fix, "--fix", inline, hasInline)
 	case "--correlate":
 		p.setBool(&p.f.correlate, "--correlate", inline, hasInline)
 	case "--runbook":

@@ -168,9 +168,11 @@ func retrieveL1(ix *index.Index, opts Options) (*Result, error) {
 	}
 	var syms []index.Symbol
 	if opts.Embedder != nil {
-		syms = intel.SemanticSearch(ix, opts.Query, limit, opts.Embedder)
+		sem := intel.SemanticSearch(ix, opts.Query, limit, opts.Embedder)
+		hyb := intel.RankedSearchHybrid(ix, opts.Query, limit)
+		syms = intel.FuseSymbolLists(sem, hyb, limit)
 	} else {
-		syms = intel.RankedSearch(ix, opts.Query, limit)
+		syms = intel.RankedSearchHybrid(ix, opts.Query, limit)
 	}
 	r := &Result{Level: L1, Query: opts.Query}
 	for _, s := range syms {

@@ -242,6 +242,7 @@ func requireIndexRoot(root string) {
 func runIndex(rest []string) {
 	goTypes := false
 	javaCompiler, javaClasspath := false, ""
+	scipPath := ""
 	filtered := make([]string, 0, len(rest))
 	for position := 0; position < len(rest); position++ {
 		argument := rest[position]
@@ -257,6 +258,14 @@ func runIndex(rest []string) {
 			javaClasspath = rest[position]
 		} else if strings.HasPrefix(argument, "--java-classpath=") {
 			javaClasspath = strings.TrimPrefix(argument, "--java-classpath=")
+		} else if argument == "--scip" {
+			if position+1 >= len(rest) {
+				fatal("--scip requires a value")
+			}
+			position++
+			scipPath = rest[position]
+		} else if strings.HasPrefix(argument, "--scip=") {
+			scipPath = strings.TrimPrefix(argument, "--scip=")
 		} else {
 			filtered = append(filtered, argument)
 		}
@@ -424,6 +433,19 @@ func runIndex(rest []string) {
 	}
 	if err != nil {
 		fatal("Index: %v", err)
+	}
+	if scipPath != "" {
+		stats, serr := index.ImportSCIP(ix, scipPath)
+		if serr != nil {
+			fatal("Index --scip: %v", serr)
+		}
+		if serr := ix.Save(); serr != nil {
+			fatal("Index --scip save: %v", serr)
+		}
+		if !f.json {
+			fmt.Fprintf(os.Stderr, "scip: imported %d symbols, %d calls, %d inherits from %d docs\n",
+				stats.Symbols, stats.Calls, stats.Inherits, stats.Documents)
+		}
 	}
 	if f.json {
 		printJSON(indexJSONSummary(ix, "rebuilt", "rebuilt", root))

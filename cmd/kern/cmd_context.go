@@ -61,6 +61,15 @@ func runPack(rest []string) {
 	if f.root == "" && len(args) > 0 {
 		root = args[0]
 	}
+	if f.fix {
+		for _, act := range doctor.Fix(root) {
+			status := "ok"
+			if !act.Applied {
+				status = "warn"
+			}
+			fmt.Fprintf(os.Stderr, "kern doctor --fix [%s] %s: %s\n", status, act.Check, act.Detail)
+		}
+	}
 	tier := code.TierFull
 	if f.fold {
 		tier = code.TierFolded
@@ -294,6 +303,15 @@ func runDoctor(rest []string) int {
 	root := projectRoot(f)
 	if f.root == "" && len(args) > 0 {
 		root = args[0]
+	}
+	if f.fix {
+		for _, act := range doctor.Fix(root) {
+			status := "ok"
+			if !act.Applied {
+				status = "warn"
+			}
+			fmt.Fprintf(os.Stderr, "kern doctor --fix [%s] %s: %s\n", status, act.Check, act.Detail)
+		}
 	}
 	// Refresh the cached chain verdict so the audit-chain-integrity row is
 	// always accurate (verification lives in govaudit, the row in auditdiag).

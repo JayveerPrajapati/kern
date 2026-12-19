@@ -279,6 +279,9 @@ func (ix *Index) initMaps() {
 	if ix.cache == nil {
 		ix.cache = &indexCache{}
 	}
+	if len(ix.Symbols) > 0 {
+		ix.internStrings()
+	}
 }
 
 // ignoreDirs is the walk-skip policy shared with the extracted hashing family

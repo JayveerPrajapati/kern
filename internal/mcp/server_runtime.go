@@ -209,6 +209,7 @@ func (s *Server) publishIndex(root string, fresh *index.Index) error {
 		_, _ = sess.Index() // reload the just-persisted fresh index
 	}
 	fmt.Fprintf(os.Stderr, "kern-mcp: index stale; reloaded (%d files)\n", len(fresh.FileHashes))
+	s.notifySubscribedResources()
 	return nil
 }
 
