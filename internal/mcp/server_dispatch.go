@@ -118,6 +118,10 @@ func (s *Server) dispatch(req rpcRequest) any {
 		}
 		return map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": map[string]any{}}
 	}
+	if req.Method == "notifications/roots/list_changed" {
+		s.refreshClientRootsAsync()
+		return nil
+	}
 	if req.isNotification() {
 		return nil
 	}
@@ -138,8 +142,9 @@ func (s *Server) dispatch(req rpcRequest) any {
 		// default OFF), started alongside the preload and stopped on Close.
 		s.startReactiveWatcher()
 		caps := map[string]any{
-			"tools":   map[string]any{"listChanged": false},
-			"prompts": map[string]any{"listChanged": false},
+			"tools":     map[string]any{"listChanged": false},
+			"prompts":   map[string]any{"listChanged": false},
+			"resources": map[string]any{"subscribe": true, "listChanged": false},
 		}
 		if s.transport == "http" {
 			caps["streamableHttpCapabilities"] = map[string]any{"sse": false}
@@ -154,7 +159,9 @@ func (s *Server) dispatch(req rpcRequest) any {
 				Name string `json:"name"`
 			} `json:"clientInfo"`
 			Capabilities struct {
-				Sampling json.RawMessage `json:"sampling"`
+				Sampling    json.RawMessage `json:"sampling"`
+				Roots       json.RawMessage `json:"roots"`
+				Elicitation json.RawMessage `json:"elicitation"`
 			} `json:"capabilities"`
 		}
 		if json.Unmarshal(req.Params, &initParams) == nil {
@@ -170,6 +177,17 @@ func (s *Server) dispatch(req rpcRequest) any {
 				s.samplingCapable = true
 				s.samplingMu.Unlock()
 				s.registerHostSampling()
+			}
+			if rawPresent(initParams.Capabilities.Roots) {
+				s.mu.Lock()
+				s.clientRootsCapable = true
+				s.mu.Unlock()
+				s.refreshClientRootsAsync()
+			}
+			if rawPresent(initParams.Capabilities.Elicitation) {
+				s.mu.Lock()
+				s.clientElicitationCapable = true
+				s.mu.Unlock()
 			}
 		}
 		// Negotiate the tool schema contract version (P2-003): honor a supported
@@ -219,6 +237,14 @@ func (s *Server) dispatch(req rpcRequest) any {
 		return map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": map[string]any{"prompts": prompts}}
 	case "prompts/get":
 		return s.promptGetResponse(req.ID, req.Params)
+	case "resources/list":
+		return map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": map[string]any{"resources": mcpResources()}}
+	case "resources/read":
+		return s.resourceReadResponse(req.ID, req.Params)
+	case "resources/subscribe":
+		return s.resourceSubscribeResponse(req.ID, req.Params, true)
+	case "resources/unsubscribe":
+		return s.resourceSubscribeResponse(req.ID, req.Params, false)
 	default:
 		return errorResponse(req.ID, -32601, "method not found: "+req.Method)
 	}
@@ -295,6 +321,7 @@ func (s *Server) runTool(ctx context.Context, id, token, name string, args map[s
 	if err != nil {
 		return "", err
 	}
+	args = s.injectDefaultRoot(name, args)
 	// D6: enforce the string-argument coercion contract (accept string/number/
 	// bool; reject null/object/array) before the handler runs, so a wrong-typed
 	// argument surfaces as a clear isError instead of a silent mis-coercion.

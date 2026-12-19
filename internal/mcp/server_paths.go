@@ -112,12 +112,27 @@ var configRootsNotice atomic.Value
 // config did not apply travels with the session, not just the server's
 // stderr).
 func serverInstructions() string {
+	base := instructions
 	if v := configRootsNotice.Load(); v != nil {
 		if s, ok := v.(string); ok && s != "" {
-			return instructions + " NOTE: " + s
+			base += " NOTE: " + s
 		}
 	}
-	return instructions
+	if len(workspaceRootsFromEnv()) == 0 {
+		if cwd, err := os.Getwd(); err == nil && !hasProjectMarkers(cwd) {
+			base += fmt.Sprintf(" NOTE: server started in %q which has no project markers; if this is an IDE install directory, set KERN_MCP_ROOTS to your workspace path.", cwd)
+		}
+	}
+	return base
+}
+
+func hasProjectMarkers(dir string) bool {
+	for _, marker := range []string{".git", ".kern", "go.mod", "package.json", "Cargo.toml", "pyproject.toml"} {
+		if _, err := os.Stat(filepath.Join(dir, marker)); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // defaultWorkspaceRoots returns the roots tools may target. KERN_MCP_ROOTS is

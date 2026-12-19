@@ -80,6 +80,14 @@ CREATE TABLE IF NOT EXISTS files (
 CREATE VIRTUAL TABLE IF NOT EXISTS symbols_fts USING fts5(
 	kind, name, receiver, file, params, tokenize='unicode61'
 );
+CREATE TABLE IF NOT EXISTS symbol_embeddings (
+	symbol_rowid INTEGER PRIMARY KEY,
+	model        TEXT NOT NULL,
+	scale        REAL NOT NULL,
+	vec          BLOB NOT NULL,
+	file_hash    TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_symbol_embeddings_model ON symbol_embeddings(model);
 `)
 	if err != nil {
 		return err

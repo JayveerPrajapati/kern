@@ -183,6 +183,7 @@ type flags struct {
 	archDrift            bool   // --arch-drift (doctor: report ARCHITECTURE.md LOC/deps drift + headroom sections)
 	headroomGate         bool   // --headroom-gate (doctor: advisory CI check — fail only when this change moves a subsystem from >2% to <2% cap headroom)
 	calibration          bool   // --calibration (doctor: report prediction-vs-reality calibration health section)
+	fix                  bool   // --fix (doctor: apply safe automated remediations before reporting)
 	correlate            bool   // --correlate (incident: run the incident→twin→code correlation engine)
 	runbook              string // --runbook (incident: JSON of a heal playbook to add)
 	listPlaybooks        bool   // --list-playbooks (incident: list stored heal playbooks)

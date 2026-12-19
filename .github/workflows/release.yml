@@ -19,7 +19,7 @@ permissions:
 # and used for the matrix builds. Declared once here so bumping the toolchain
 # touches one place.
 env:
-  GOTOOLCHAIN: go1.27.2
+  GOTOOLCHAIN: go1.27.5
 
 # Never cancel a release that is mid-publish: a second tag push would leave a
 # half-uploaded release behind.
@@ -171,7 +171,7 @@ jobs:
     # Release binaries must carry the patched stdlib (see lint-and-vuln in
     # ci.yml): GOTOOLCHAIN is auto-downloaded and used for the matrix builds.
     env:
-      GOTOOLCHAIN: go1.27.2
+      GOTOOLCHAIN: go1.27.5
     steps:
       - uses: ./.github/actions/go-env
       - uses: ./.github/actions/release-assets

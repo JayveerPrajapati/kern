@@ -246,7 +246,7 @@ var commandTable = map[string]commandEntry{
 	}, help: "NL request router (alias of meta)", usage: "usage: kern ask \"<question>\" [--root ROOT]\n  example: kern ask \"how does dispatch work\""},
 	"index": {category: "search", run: func(cmd string, rest []string) int {
 		return graphcli.RunIndex(rest)
-	}, help: "(re)build the symbol index; --status reports health; ensure-fresh probes+rebuilds+re-verifies in one subprocess", usage: "usage: kern index [root] [flags]\n  options:\n    --force            force overwrite\n    --json             emit JSON output\n    --root             project root (default: .)\n    --status           status mode\n    --strict           strict mode\n    --update           update mode"},
+	}, help: "(re)build the symbol index; --status reports health; ensure-fresh probes+rebuilds+re-verifies in one subprocess", usage: "usage: kern index [root] [flags]\n  options:\n    --force            force overwrite\n    --json             emit JSON output\n    --root             project root (default: .)\n    --scip             merge compiler-accurate SCIP index (.scip or JSON)\n    --status           status mode\n    --strict           strict mode\n    --update           update mode"},
 
 	"ast": {category: "search", run: func(cmd string, rest []string) int {
 		return graphcli.RunAst(rest)
@@ -382,7 +382,7 @@ var commandFlags = map[string][]string{
 	"update":    {"channel", "dry-run", "force", "pin", "preflight"},
 	"uninstall": {"agents", "dry-run", "machine", "prefix-only", "project-only", "plain", "root", "yes"},
 
-	"doctor": {"arch-drift", "calibration", "headroom-gate", "json", "root"},
+	"doctor": {"arch-drift", "calibration", "fix", "headroom-gate", "json", "root"},
 
 	"config": {"json", "root"},
 
@@ -429,7 +429,7 @@ var commandFlags = map[string][]string{
 	"probe":    {"json", "max", "min-confidence"},
 	"research": {"json", "max", "min-confidence"},
 
-	"index": {"force", "json", "root", "status", "strict", "update"},
+	"index": {"force", "json", "root", "scip", "status", "strict", "update"},
 
 	"ast":    {"all", "root"},
 	"fts":    {"json", "limit", "root"},

@@ -15,7 +15,7 @@ permissions:
 # jobs resolved go.mod's 1.27.0 — bumping the toolchain had to touch every
 # workflow. Now it is declared once here.
 env:
-  GOTOOLCHAIN: go1.27.2
+  GOTOOLCHAIN: go1.27.5
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -35,7 +35,7 @@ jobs:
     # go.mod minimum. The go.mod `go` directive stays the language-version
     # floor; the pinned GOTOOLCHAIN (auto-downloaded here) is what gets scanned.
     env:
-      GOTOOLCHAIN: go1.27.2
+      GOTOOLCHAIN: go1.27.5
     steps:
       - uses: ./.github/actions/go-env
       - name: golangci-lint

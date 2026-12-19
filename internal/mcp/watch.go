@@ -183,6 +183,7 @@ func (s *Server) rebuildRoot(root string) {
 	// Record the build so the "first build in progress" notice is
 	// not printed for a root the watcher already warmed.
 	s.indexedRoots.Store(root, true)
+	s.notifySubscribedResources()
 }
 
 // stopWatch stops the background watch: no rebuild may start after this, and

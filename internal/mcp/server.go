@@ -162,7 +162,10 @@ type Server struct {
 	sem chan struct{}
 	// roots confine every tool root/dir argument; KERN_ROOTS when set, else
 	// the server's startup directory.
-	roots []string
+	roots                    []string
+	rootBound                bool
+	clientRootsCapable       bool
+	clientElicitationCapable bool
 	// gate confines every tool call's path-typed arguments (root, dir, or any
 	// key containing "path") to the KERN_MCP_ROOTS roots, resolving symlinks
 	// before containment. A nil gate preserves the default behavior exactly.
@@ -191,10 +194,11 @@ type Server struct {
 	// guards the start, fired with indexOnce on the first initialize;
 	// watcherCancel stops the poll loops on Close; watcherDone is closed once
 	// they have drained.
-	liveIndexes   sync.Map // resolved root -> *atomic.Pointer[index.Index]
-	watcherOnce   sync.Once
-	watcherCancel context.CancelFunc
-	watcherDone   chan struct{}
+	liveIndexes         sync.Map // resolved root -> *atomic.Pointer[index.Index]
+	watcherOnce         sync.Once
+	watcherCancel       context.CancelFunc
+	watcherDone         chan struct{}
+	subscribedResources map[string]bool
 	// audit records every executed (and pre-dispatch-rejected) MCP tool
 	// call into the project's tamper-evident audit chain; auditMu
 	// guards toolAudit's lazy initialization.
@@ -501,6 +505,7 @@ func NewServerForRoot(in io.Reader, out io.Writer, root string) *Server {
 	s := newServerCore("stdio")
 	s.in = in
 	s.out = out
+	s.rootBound = true
 	s.roots = workspaceRootsForRoot(root)
 	// Re-root the confinement gate: same opt-out discipline as newServerCore
 	// (KERN_MCP_NO_CONFINE=1 disables confinement entirely), but the

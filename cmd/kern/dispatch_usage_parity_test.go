@@ -106,7 +106,7 @@ var goldenUsageFlags = map[string][]string{
 
 	"docs": {"--limit", "--root", "--semantic"},
 
-	"doctor": {"--arch-drift", "--headroom-gate", "--calibration", "--json", "--root"},
+	"doctor": {"--arch-drift", "--fix", "--headroom-gate", "--calibration", "--json", "--root"},
 
 	"evidence": {"--full-state", "--restore", "--root", "--out", "--agent-id", "--task", "--sign", "--file", "--url", "--expect-fingerprint"},
 
@@ -148,7 +148,7 @@ var goldenUsageFlags = map[string][]string{
 
 	"apply": {"--root", "--test", "--dry-run", "--json"},
 
-	"index": {"--force", "--json", "--root", "--status", "--strict", "--update"},
+	"index": {"--force", "--json", "--root", "--scip", "--status", "--strict", "--update"},
 
 	"mask": {"--names"},
 
