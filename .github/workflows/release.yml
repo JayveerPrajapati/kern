@@ -92,7 +92,7 @@ jobs:
           base-ref: origin/main
           kern-bin: ${{ runner.temp }}/kern
           comment: "false"
-          fail-on-risk: "false"
+          fail-on-risk: "true"
 
   claims:
     name: claims gate
@@ -182,17 +182,143 @@ jobs:
           tags: ""
           native: "true"
 
+  # Native Rust builds of the optional kern-accel sidecar. Only targets with a
+  # native GitHub runner are built; the release job bundles each binary into
+  # the matching kern archive below. The Go binaries keep working standalone
+  # (pure-Go fallback) on platforms without an accel build.
+  build-accel:
+    name: build-accel ${{ matrix.target }}
+    needs: [test, changelog, review]
+    strategy:
+      matrix:
+        include:
+          - target: linux/amd64
+            runner: ubuntu-latest
+          - target: linux/arm64
+            runner: ubuntu-24.04-arm
+          - target: darwin/amd64
+            runner: macos-15-intel
+          - target: darwin/arm64
+            runner: macos-15
+          - target: windows/amd64
+            runner: windows-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Build kern-accel
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo --version
+          cargo build --release --manifest-path rust/kern-accel/Cargo.toml
+          target="${{ matrix.target }}"
+          os="${target%/*}"
+          arch="${target#*/}"
+          ext=""
+          [ "$os" = "windows" ] && ext=".exe"
+          cp "rust/kern-accel/target/release/kern-accel${ext}" "kern-accel-${os}-${arch}${ext}"
+          "kern-accel-${os}-${arch}${ext}" --version
+      - name: Upload kern-accel artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: kern-accel-${{ matrix.target }}
+          path: kern-accel-*
+
+  # Cross-OS post-build smoke matrix: verifies BOTH pure-Go and native `-full`
+  # archives on their actual target OS (Linux, macOS, Windows) before the
+  # release publishes — version stamps, live MCP stdio handshake, and
+  # index+search round-trip.
+  smoke-cross-os:
+    name: smoke ${{ matrix.target }} (${{ matrix.variant }})
+    needs: [build, build-native]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux/amd64
+            artifact: kern-linux-amd64
+            runner: ubuntu-latest
+            variant: pure-go
+            suffix: ""
+          - target: linux/amd64
+            artifact: kern-linux-amd64-full
+            runner: ubuntu-latest
+            variant: full
+            suffix: "-full"
+          - target: darwin/arm64
+            artifact: kern-darwin-arm64
+            runner: macos-15
+            variant: pure-go
+            suffix: ""
+          - target: darwin/arm64
+            artifact: kern-darwin-arm64-full
+            runner: macos-15
+            variant: full
+            suffix: "-full"
+          - target: windows/amd64
+            artifact: kern-windows-amd64
+            runner: windows-latest
+            variant: pure-go
+            suffix: ""
+          - target: windows/amd64
+            artifact: kern-windows-amd64-full
+            runner: windows-latest
+            variant: full
+            suffix: "-full"
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Download artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: smoke-dist
+      - name: Smoke extracted binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          target="${{ matrix.target }}"
+          os="${target%/*}"
+          arch="${target#*/}"
+          base="kern-${os}-${arch}${{ matrix.suffix }}"
+          mkdir -p smoke-bin
+          if [ "$os" = "windows" ]; then
+            python3 -c "import zipfile, sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "smoke-dist/${base}.zip" smoke-bin
+            K="smoke-bin/kern.exe"
+            KM="smoke-bin/kern-mcp.exe"
+          else
+            tar -xzf "smoke-dist/${base}.tar.gz" -C smoke-bin
+            K="smoke-bin/kern"
+            KM="smoke-bin/kern-mcp"
+          fi
+          "$K" version
+          "$KM" version
+          out="$(mktemp)"
+          printf '%s\n%s\n%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"cross-os-smoke","version":"0"}}}' \
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+            | KERN_PRELOAD=0 "$KM" > "$out"
+          grep -q '"kern_search"' "$out"
+          "$K" index .
+          "$K" search NewServer | head -n 5
+          rm -f "$out"
+
   release:
     name: publish release
     # Gate: only a real tag push publishes. A workflow_dispatch run exists to
     # dry-run the test/review/build/build-native matrix against any ref and
     # must never create a release.
     if: github.event_name == 'push'
-    needs: [build, build-native, claims]
+    needs: [build, build-native, build-accel, smoke-cross-os, claims]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     env:
       # Optional GPG signing secrets (see docs/security/signed-releases.md).
       # When GPG_PRIVATE_KEY is unset every signing step below is skipped and
@@ -211,6 +337,11 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Bundle kern-accel into release archives
+        run: |
+          python3 scripts/bundle-release-accel.py --dist dist \
+            --require linux/amd64,darwin/arm64,windows/amd64
+
       - name: Generate checksums and brew formula
         id: release
         env:
@@ -224,6 +355,10 @@ jobs:
           # One SHA256SUMS for every prebuilt asset (relative names, so
           # 'sha256sum -c SHA256SUMS' works from a download directory).
           (cd dist && sha256sum kern-*.tar.gz kern-*.zip) > dist/SHA256SUMS
+          # Ready-to-publish Scoop + WinGet manifests with the real Windows
+          # zip SHA256 stamped in (templates under packaging/).
+          mkdir -p dist/manifests
+          python3 scripts/update-package-manifests.py --tag "$tag" --dist dist --out dist/manifests
           # Ready-to-use Homebrew formula: url + sha256 filled in for this tag.
           sed -e "s|__KERN_VERSION__|${tag}|g" \
               -e "s|__KERN_SHA256__|${sha}|" \
@@ -245,7 +380,46 @@ jobs:
           tag="${GITHUB_REF#refs/tags/}"
           scripts/release-smoke.sh --dir dist --repo . --version "$tag"
 
-      # --- GPG signing (optional but recommended) ---------------------------
+      # --- Keyless Sigstore/Cosign signing (default) -----------------------
+      # Signs SHA256SUMS and every release archive with GitHub Actions OIDC
+      # identity so releases carry verifiable cryptographic signatures even
+      # when no long-lived GPG key is configured.
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
+
+      - name: Sign release assets with Cosign (keyless)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cosign sign-blob --yes --bundle dist/SHA256SUMS.sigstore.json dist/SHA256SUMS
+          for f in dist/kern-*.tar.gz dist/kern-*.zip; do
+            cosign sign-blob --yes --bundle "${f}.sigstore.json" "${f}"
+          done
+
+      # --- SPDX SBOM generation ---------------------------------------------
+      # Generates an SPDX JSON SBOM for every release archive so enterprise
+      # consumers can inspect included Go/C/Rust dependencies.
+      - name: Install syft
+        uses: anchore/sbom-action/download-syft@e22c389904149dbc22b58101806040fa8d37a610 # v0
+
+      - name: Generate SPDX SBOMs for release archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in dist/kern-*.tar.gz dist/kern-*.zip; do
+            syft "file:${f}" -o "spdx-json=${f}.spdx.json"
+          done
+
+      # --- SLSA Build Provenance (GitHub Artifact Attestations) -------------
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: |
+            dist/kern-*.tar.gz
+            dist/kern-*.zip
+            dist/SHA256SUMS
+
+      # --- GPG signing (optional fallback) ----------------------------------
       # Signs SHA256SUMS and every release binary with the project's GPG key.
       # Entirely optional: if the GPG_PRIVATE_KEY secret is not configured the
       # steps below are skipped and the release is published unsigned (SHA256
@@ -303,12 +477,12 @@ jobs:
           # Printing stops at the next "## " section header (single source of
           # truth: the CHANGELOG).
           {
-            echo "- \`curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/install.sh | sh\`"
+            echo "- \`curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/$tag/install.sh | sh\`"
             echo "- \`go install github.com/${{ github.repository }}/cmd/kern@$tag\`"
             echo "- Homebrew: a ready-to-import formula is attached as \`kern.rb\` (\`brew install ./kern.rb\`); a \`owner/tap\` formula is auto-published only when the repository has the \`TAP_PUBLISH_TOKEN\` secret configured."
-            echo "Assets include a \`SHA256SUMS\` file (\`install.sh\` verifies against it)."
+            echo "- Assets include \`SHA256SUMS\`, keyless Cosign bundles (\`*.sigstore.json\`), SPDX SBOMs (\`*.spdx.json\`), and SLSA build provenance (\`gh attestation verify <file> -R ${{ github.repository }}\`)."
             if [ -n "${GPG_PRIVATE_KEY:-}" ]; then
-              echo "- Assets are GPG-signed: \`SHA256SUMS.sig\` (detached signature) + \`SHA256SUMS.asc\` (public key). See \`docs/security/signed-releases.md\`."
+              echo "- Assets are also GPG-signed: \`SHA256SUMS.sig\` (detached signature) + \`SHA256SUMS.asc\` (public key). See \`docs/security/signed-releases.md\`."
             fi
             awk -v ver="[$version]" '
               /^## / {
@@ -318,7 +492,10 @@ jobs:
               f { print }
             ' CHANGELOG.md
           } > /tmp/release-notes.md
-          gh release create "$tag" dist/kern-*.tar.gz dist/kern-*.zip dist/SHA256SUMS kern.rb \
+          gh release create "$tag" dist/kern-*.tar.gz dist/kern-*.zip dist/SHA256SUMS \
+            dist/*.sigstore.json dist/*.spdx.json kern.rb \
+            dist/manifests/packaging/scoop/kern.json \
+            dist/manifests/packaging/winget/JayveerPrajapati.kern.yaml \
             --notes-file /tmp/release-notes.md \
             --draft=false
 

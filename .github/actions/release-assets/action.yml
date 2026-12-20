@@ -2,7 +2,7 @@ name: Release assets
 description: >-
   Everything between checkout and upload for release.yml's two build matrix
   jobs: deriving os/arch/tag/dir from the matrix target, building both
-  binaries, the native version smoke test, linux-only UPX compression,
+  binaries, the native version smoke test, binary format verification,
   tar.gz/zip packaging, and the artifact upload. The `build` (cross-compiled
   pure-Go) and `build-native` (CGO/tree-sitter) jobs differ ONLY in their
   parameters to this action — cgo/tags for the toolchain and the -full asset
@@ -89,29 +89,23 @@ runs:
         "$dir/kern-mcp" version >/dev/null
         file "$dir/kern"
 
-    # Shrink the binaries with UPX (best compression). Significant savings:
-    # the Go runtime + the two cmd binaries land ~50% smaller once packed.
-    # UPX runs only for linux targets: windows .exe cross-compression from
-    # the linux runner is fragile, and UPX refuses macOS/Mach-O binaries
-    # without --force-macos (and even then the packed binary can be broken).
+    # Verify built binaries without UPX packing (UPX triggers AV false
+    # positives and breaks clean signing/inspection expectations).
     # Smoke-by-execution happens where the built binary can run on this
     # runner (GOOS/GOARCH == host — always true on the native linux runners);
     # structurally verify with `file` everywhere else.
-    - name: Compress binaries with UPX (linux only)
+    - name: Verify linux binaries (ELF, no UPX)
       if: steps.vars.outputs.os == 'linux'
       shell: bash
       run: |
-        sudo apt-get install -y -qq upx-ucl >/dev/null 2>&1 || sudo apt-get install -y -qq upx >/dev/null 2>&1
         dir="${{ steps.vars.outputs.dir }}"
-        upx --best --no-lzma "$dir/kern"
-        upx --best --no-lzma "$dir/kern-mcp"
         if [ "${{ steps.vars.outputs.os }}" = "linux" ] && \
            [ "${{ steps.vars.outputs.arch }}" = "$(uname -m | sed 's/x86_64/amd64/')" ]; then
           "$dir/kern" version >/dev/null
           "$dir/kern-mcp" version >/dev/null
         fi
         file "$dir/kern" | grep -qi "ELF" && file "$dir/kern-mcp" | grep -qi "ELF"
-        echo "compressed sizes:"
+        echo "binary sizes:"
         du -h "$dir/kern" "$dir/kern-mcp"
 
     - name: Package (tar.gz, or zip for windows)

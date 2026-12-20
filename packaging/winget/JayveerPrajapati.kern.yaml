@@ -1,0 +1,23 @@
+PackageIdentifier: JayveerPrajapati.kern
+PackageVersion: __KERN_VERSION__
+PackageLocale: en-US
+Publisher: JayveerPrajapati
+PackageName: kern
+PackageUrl: https://github.com/JayveerPrajapati/kern
+License: MIT
+ShortDescription: Local-first code context, call-graph, impact, and verification engine for coding agents.
+Installers:
+  - Architecture: x64
+    InstallerType: zip
+    NestedInstallerType: portable
+    NestedInstallerFiles:
+      - RelativeFilePath: kern.exe
+        PortableCommandAlias: kern
+      - RelativeFilePath: kern-mcp.exe
+        PortableCommandAlias: kern-mcp
+      - RelativeFilePath: kern-accel.exe
+        PortableCommandAlias: kern-accel
+    InstallerUrl: https://github.com/JayveerPrajapati/kern/releases/download/v__KERN_VERSION__/kern-windows-amd64.zip
+    InstallerSha256: __KERN_SHA256__
+ManifestType: singleton
+ManifestVersion: 1.6.0

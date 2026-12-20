@@ -1,22 +1,25 @@
-# Signed releases (GPG)
+# Signed releases (Cosign, SLSA, SBOM & GPG)
 
-kern publishes **SHA256SUMS** checksums for every release, giving you
-integrity (the bytes you downloaded are the bytes that were released). GPG
-signing adds **authenticity**: proof that a release was produced by a key held
-by the maintainers, not just anyone who can push to the tag.
+kern publishes **SHA256SUMS** checksums, **keyless Sigstore/Cosign bundles**
+(`*.sigstore.json`), **SPDX SBOMs** (`*.spdx.json`), and **SLSA build
+provenance attestations** (`gh attestation verify`) for every release.
 
-GPG signing is **optional but recommended**. If the signing secrets are not
-configured, the release workflow skips every signing step and publishes
-checksums only — nothing in the pipeline fails.
+Optional **GPG signing** is still supported as a fallback when the repository
+has `GPG_PRIVATE_KEY` configured. If the GPG secrets are unset, the release
+workflow skips the GPG steps while still publishing checksums, keyless Cosign
+signatures, SBOMs, and SLSA attestations.
 
 ## Current status
 
 | Mechanism | Always published | Purpose |
 |---|---|---|
 | `SHA256SUMS` | yes | Integrity: `sha256sum -c SHA256SUMS` |
-| `SHA256SUMS.sig` | when keys configured | Authenticity of the checksums file |
-| `<asset>.sig` (per binary) | when keys configured | Authenticity of each binary |
-| `SHA256SUMS.asc` | when keys configured | Public key, so you can verify without a keyserver |
+| `*.sigstore.json` | yes | Keyless Sigstore/Cosign signature (`cosign verify-blob`) |
+| `*.spdx.json` | yes | SPDX JSON SBOM of included Go/C/Rust dependencies |
+| SLSA provenance | yes | GitHub Artifact Attestation (`gh attestation verify <file> -R <owner/repo>`) |
+| `SHA256SUMS.sig` | when GPG keys configured | Fallback GPG authenticity of `SHA256SUMS` |
+| `<asset>.sig` (per binary) | when GPG keys configured | Fallback GPG authenticity of each binary |
+| `SHA256SUMS.asc` | when GPG keys configured | Public GPG key, so you can verify without a keyserver |
 
 `install.sh` verifies the downloaded tarball against `SHA256SUMS`. GPG signing
 is layered on top of that for users who want cryptographic authenticity.

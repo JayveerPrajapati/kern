@@ -13,7 +13,7 @@ One Go module, two binaries:
 | `kern` | `cmd/kern` | The CLI — 76 commands |
 | `kern-mcp` | `cmd/kern-mcp` | The MCP server agents talk to |
 
-All logic lives in `internal/` (181 packages). `cmd/kern` is deliberately thin:
+All logic lives in `internal/` (182 packages). `cmd/kern` is deliberately thin:
 command-table entries dispatch to `run*` functions that parse flags and call
 `internal/*` packages.
 
@@ -57,12 +57,12 @@ persistence layer.
 ## 3. The MCP surface (2 minutes)
 
 `internal/mcp` is the server; `internal/mcpcatalog/tools.go` is the single
-source of truth for the 34-tool catalog (name, phase, risk, schema).
+source of truth for the 35-tool catalog (name, phase, risk, schema).
 
 - The default advertisement is the direct eleven-tool surface
   (`internal/mcp/toolsurface`: `kern_buddy`, `kern_search`, `kern_explore`,
   `kern_context`, `kern_probe`, `kern_research`, `kern_impact`, `kern_graph`, `kern_review`, `kern_verify`,
-  and `kern_meta`), with `KERN_MCP_FULL=1` opting into the full 34-tool
+  and `kern_meta`), with `KERN_MCP_FULL=1` opting into the full 35-tool
   catalog. The advertisement gate never blocks execution: `kern_meta`'s
   natural-language router still reaches every governed sub-tool.
 - Every tool call passes `precheckTool` → string validation → the governance

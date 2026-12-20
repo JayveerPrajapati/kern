@@ -9,7 +9,7 @@ from pathlib import Path
 
 
 EXPECTED_COMMAND_COUNT = 76
-EXPECTED_MCP_TOOL_COUNT = 34
+EXPECTED_MCP_TOOL_COUNT = 35
 EXPECTED_DEFAULT_MCP_COUNT = 11
 EXPECTED_DEFAULT_TOOLS = {
     "kern_buddy",
@@ -113,6 +113,54 @@ def main():
         expected_tag = args.tag if args.tag else "v" + changelog_version
         if 'version "{}"'.format(expected_tag) not in formula:
             fail("generated Homebrew formula is not stamped as {}".format(expected_tag))
+
+    npm_pkg_path = root / "npm" / "kern-mcp" / "package.json"
+    try:
+        npm_pkg = json.loads(read(npm_pkg_path))
+    except ValueError as exc:
+        fail("cannot parse {}: {}".format(npm_pkg_path, exc))
+    if normalize_version(str(npm_pkg.get("version", ""))) != changelog_version:
+        fail(
+            "npm package version {} does not match CHANGELOG.md {}".format(
+                npm_pkg.get("version"), changelog_version
+            )
+        )
+    if (npm_pkg.get("bin") or {}).get("kern-mcp") != "launcher.js":
+        fail("npm package bin.kern-mcp must point at launcher.js (a tracked file)")
+    for npm_file in ("launcher.js", "README.md"):
+        if npm_file not in (npm_pkg.get("files") or []):
+            fail("npm package files list is missing {}".format(npm_file))
+        if not (root / "npm" / "kern-mcp" / npm_file).is_file():
+            fail("npm package file missing from checkout: {}".format(npm_file))
+
+    cargo = read(root / "rust" / "kern-accel" / "Cargo.toml")
+    cargo_match = re.search(r'^version\s*=\s*"([^"]+)"', cargo, re.MULTILINE)
+    if not cargo_match:
+        fail("rust/kern-accel/Cargo.toml has no version")
+    if cargo_match.group(1) != changelog_version:
+        fail(
+            "kern-accel crate version {} does not match CHANGELOG.md {}".format(
+                cargo_match.group(1), changelog_version
+            )
+        )
+
+    for rel in (
+        "packaging/scoop/kern.json",
+        "packaging/winget/JayveerPrajapati.kern.yaml",
+    ):
+        manifest = read(root / rel)
+        if "kern-windows-amd64.zip" not in manifest:
+            fail("{} does not reference the shipped kern-windows-amd64.zip asset".format(rel))
+        if "kern-v" in manifest:
+            fail("{} uses a versioned archive filename that releases do not publish".format(rel))
+        if "__KERN_VERSION__" not in manifest or "__KERN_SHA256__" not in manifest:
+            fail("{} is missing the release-time stamp placeholders".format(rel))
+        if "REPLACE_WITH_SHA256" in manifest:
+            fail("{} still contains an unstamped-able placeholder".format(rel))
+
+    for script in ("update-package-manifests.py", "bundle-release-accel.py"):
+        if not (root / "scripts" / script).is_file():
+            fail("release helper script missing: scripts/{}".format(script))
 
     dispatch = read(root / "cmd" / "kern" / "dispatch_table.go")
     table_start = dispatch.find("var commandTable = map[string]commandEntry{")

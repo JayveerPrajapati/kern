@@ -863,7 +863,7 @@ kern_arch: "explore",
 // defaultTools mirrors internal/mcp/toolpolicy.go's direct eleven-tool surface
 // so the
 // plugin advertises the same tools the MCP server does when no env vars are
-// set. KERN_MCP_FULL=1 restores the full 34-tool catalog; KERN_MCP_PHASE and
+// set. KERN_MCP_FULL=1 restores the full 35-tool catalog; KERN_MCP_PHASE and
 // KERN_TOOLS remain filters (matching the server's behavior).
 const DEFAULT_TOOLS = new Set([
   "kern_buddy", // session onboarding and repo digest
@@ -898,7 +898,7 @@ function filterToolSurface<T extends Record<string, unknown>>(tools: T): Partial
     const p = TOOL_PHASES[name] ?? ""
     if (active && p !== "meta" && p !== "cross" && p !== active) continue
     if (allowlist.length > 0 && !allowlist.includes(name)) continue
-// No env override → default to the full 34-tool catalog (same as the MCP
+// No env override → default to the full 35-tool catalog (same as the MCP
 // server, standing mandate 2026-10-23). Shadow built-ins (read/glob/grep/bash)
 // are not kern_* tools
 // and must always stay advertised to keep precedence over the

@@ -1,0 +1,25 @@
+{
+  "version": "__KERN_VERSION__",
+  "description": "Local-first code context, call-graph, impact, and verification engine for coding agents.",
+  "homepage": "https://github.com/JayveerPrajapati/kern",
+  "license": "MIT",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/JayveerPrajapati/kern/releases/download/v__KERN_VERSION__/kern-windows-amd64.zip",
+      "hash": "__KERN_SHA256__"
+    }
+  },
+  "bin": [
+    "kern.exe",
+    "kern-mcp.exe",
+    "kern-accel.exe"
+  ],
+  "checkver": "github",
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/JayveerPrajapati/kern/releases/download/v$version/kern-windows-amd64.zip"
+      }
+    }
+  }
+}
