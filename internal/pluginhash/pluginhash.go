@@ -40,6 +40,8 @@ func IsShipped(b []byte) bool {
 // fails until the new asset's hash is appended here (the test prints it).
 var shipped = map[string]bool{
 	// registered by kern gen-plugin
+	"9818dbd9343ded6dd54d819f2039eda093fe5f761cbb6ccab7099d3eb7db700a": true,
+	// registered by kern gen-plugin
 	"dcf639e56b4d76a4b412324bc3e42f487f3b0492c835cf4741f30142044da46e": true,
 	// registered by kern gen-plugin
 	"986aed8994d4b92f2251ed900cf046a22e40d3152fcfe6a09939bca7f402254e": true,

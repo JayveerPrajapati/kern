@@ -106,7 +106,7 @@ type Options struct {
 	// TruncateRules specifies custom pattern-matching and adaptive window/strip rules.
 	TruncateRules []TruncateRule
 	// SemcacheNamespace names the semantic-cache namespace this compression
-	// accrues into (default "log:default"). Profile-scoped so a compression
+	// accrues into (default "log-default"). Profile-scoped so a compression
 	// computed under one profile's truncate rules can never be fuzzy-served
 	// to another profile (audit iteration-2 finding 2).
 	SemcacheNamespace string
@@ -310,13 +310,13 @@ func CompressLog(text string, opts Options) string {
 	// instead of recompressing. The payload is the plain output string,
 	// matching optimize.Log's per-profile "log:<profile>" namespaces, so both
 	// flows share one index per profile. The namespace is profile-scoped (the
-	// default "log:default" when none is given): a compression computed under
+	// default "log-default" when none is given): a compression computed under
 	// one profile's truncate rules must never be fuzzy-served to another
 	// profile (audit iteration-2 finding 2). Best-effort and non-blocking: a
 	// cache failure must never fail the compression itself.
 	ns := opts.SemcacheNamespace
 	if ns == "" {
-		ns = "log:default"
+		ns = "log-default"
 	}
 	_ = semcache.Store(ns, text, result)
 	return result

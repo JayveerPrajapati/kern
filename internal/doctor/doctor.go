@@ -49,6 +49,7 @@ type Finding struct {
 func Run(root string) []Finding {
 	var out []Finding
 	out = append(out, checkBinary())
+	out = append(out, checkBinaryDuplicates())
 	out = append(out, checkVersion())
 	out = append(out, checkParity(root))
 	out = append(out, checkRepoLauncher(root))
@@ -75,6 +76,9 @@ func Run(root string) []Finding {
 	out = append(out, checkGitExclude(root))
 	out = append(out, checkIndex(root))
 	out = append(out, checkIndexFreshness(root))
+	if f, ok := checkDrvFS(root); ok {
+		out = append(out, f)
+	}
 	out = append(out, checkIndexShadow(root))
 	out = append(out, checkDaemonIdentity(root))
 	out = append(out, checkPrecision(root))
@@ -93,6 +97,64 @@ func checkBinary() Finding {
 		return Finding{Check: "binary", Level: "fail", Detail: err.Error()}
 	}
 	return Finding{Check: "binary", Level: "ok", Detail: exe}
+}
+
+// checkBinaryDuplicates warns when more than one `kern` executable exists on
+// PATH (e.g. ~/.local/bin/kern shadowing ~/go/bin/kern), which causes
+// hard-to-reproduce version drift across shells and agent hosts (F-20).
+func checkBinaryDuplicates() Finding {
+	names := []string{"kern"}
+	if goruntime.GOOS == "windows" {
+		names = []string{"kern.exe", "kern"}
+	}
+	seen := map[string]bool{}
+	var found []string
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if dir == "" {
+			continue
+		}
+		for _, name := range names {
+			cand := filepath.Join(dir, name)
+			info, err := os.Stat(cand)
+			if err != nil || info.IsDir() {
+				continue
+			}
+			key := cand
+			if abs, aerr := filepath.Abs(cand); aerr == nil {
+				key = abs
+			}
+			if goruntime.GOOS == "windows" {
+				key = strings.ToLower(key)
+			}
+			if !seen[key] {
+				seen[key] = true
+				found = append(found, cand)
+			}
+		}
+	}
+	if len(found) <= 1 {
+		return Finding{Check: "binary-path-duplicates", Level: "ok", Detail: "no shadowing kern binaries found on PATH"}
+	}
+	return Finding{Check: "binary-path-duplicates", Level: "warn",
+		Detail: fmt.Sprintf("%d kern binaries found on PATH (first wins): %s — remove stale duplicates to avoid version drift", len(found), strings.Join(found, ", "))}
+}
+
+// checkDrvFS warns when running on Linux over a WSL /mnt/* DrvFS mount where
+// 9P stat/read latency is an order of magnitude slower than native storage (F-14).
+func checkDrvFS(root string) (Finding, bool) {
+	if goruntime.GOOS != "linux" {
+		return Finding{}, false
+	}
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return Finding{}, false
+	}
+	slash := filepath.ToSlash(abs)
+	if !strings.HasPrefix(slash, "/mnt/") {
+		return Finding{}, false
+	}
+	return Finding{Check: "wsl-drvfs", Level: "warn",
+		Detail: "running on WSL DrvFS (" + slash + ") — 9P filesystem checks are slower and may disagree on line-ending freshness; prefer native kern.exe on Windows or clone inside the WSL filesystem"}, true
 }
 
 // checkCapabilities reports which optional build-time capabilities are
@@ -250,6 +312,10 @@ func checkNetworkIsolation() Finding {
 		}
 		return Finding{Check: "network-isolation", Level: "ok",
 			Detail: fmt.Sprintf("network isolation: available (%s)", backend)}
+	}
+	if goruntime.GOOS == "windows" {
+		return Finding{Check: "network-isolation", Level: "warn",
+			Detail: `network isolation: unavailable (windows) — scripts fail closed unless $env:KERN_ALLOW_UNISOLATED="1" (or $env:KERN_ALLOW_NET="1") is set`}
 	}
 	return Finding{Check: "network-isolation", Level: "warn",
 		Detail: fmt.Sprintf("network isolation: unavailable (%s) — scripts fail closed unless KERN_ALLOW_UNISOLATED=1 (or KERN_ALLOW_NET=1) is set", goruntime.GOOS)}
@@ -548,7 +614,8 @@ func wiringFindings(sts []setup.Status, detectedAgents []string) []Finding {
 		// Advisory prefixes from setup (checkWrapperFreshness): a STALE
 		// or WARN note is a warning even though the surface exists —
 		// "[ok] kern STALE: 85d7fa0 != 66a92d1" reads as a contradiction.
-		if strings.HasPrefix(note, "WARN:") || strings.HasPrefix(note, "STALE:") {
+		if strings.HasPrefix(note, "WARN:") || strings.HasPrefix(note, "STALE:") ||
+			strings.Contains(note, "not canonical") || strings.Contains(note, "older kern version") {
 			lvl = 1
 		}
 		if strings.Contains(note, "registered") && !detected[s.Agent] {

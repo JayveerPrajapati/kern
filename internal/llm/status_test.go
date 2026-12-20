@@ -3,6 +3,7 @@ package llm
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -19,7 +20,12 @@ func withAgentStub(t *testing.T, name string) {
 	t.Helper()
 	dir := t.TempDir()
 	p := filepath.Join(dir, name)
-	if err := os.WriteFile(p, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+	body := "#!/bin/sh\nexit 0\n"
+	if runtime.GOOS == "windows" {
+		p += ".cmd"
+		body = "@echo off\r\nexit /b 0\r\n"
+	}
+	if err := os.WriteFile(p, []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)

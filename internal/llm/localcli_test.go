@@ -16,6 +16,9 @@ import (
 // the full argv/stdin plumbing. Returns the bin dir and a cleanup func.
 func fakeAgentCLI(t *testing.T, name string, behavior string) string {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("fake #!/bin/sh agent CLI fixtures require a POSIX shell")
+	}
 	dir := t.TempDir()
 	script := "#!/bin/sh\n"
 	switch behavior {
@@ -158,8 +161,8 @@ func TestChainProviderEmbedFallsToCapableOnly(t *testing.T) {
 }
 
 func TestLocalCliTimeoutDefaultIsBounded(t *testing.T) {
-	if got := cliTimeout(); got != 20*time.Second {
-		t.Fatalf("cliTimeout default = %v, want 20s", got)
+	if got := cliTimeout(); got != 5*time.Second {
+		t.Fatalf("cliTimeout default = %v, want 5s", got)
 	}
 }
 

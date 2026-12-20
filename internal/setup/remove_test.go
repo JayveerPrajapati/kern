@@ -10,21 +10,6 @@ import (
 	"testing"
 )
 
-// isolatedHome points every home-relative resolver at a temp dir so removal
-// tests can never touch the real machine.
-func isolatedHome(t *testing.T) string {
-	t.Helper()
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, ".gitconfig"))
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	t.Setenv("KIRO_HOME", "")
-	t.Setenv("CONTINUE_GLOBAL_DIR", "")
-	return home
-}
-
 func writeAt(t *testing.T, home, rel, content string) {
 	t.Helper()
 	p := filepath.Join(home, rel)

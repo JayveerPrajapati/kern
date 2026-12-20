@@ -372,7 +372,7 @@ func slugProfile(p string) string {
 // is part of the NAMESPACE, not the compared text: a profile suffix on the
 // text is a ~1-shingle delta that passes the Jaccard threshold, so
 // profile-scoped text cross-hits between profiles. Disjoint namespaces make
-// cross-profile serving impossible while the default profile ("log:default")
+// cross-profile serving impossible while the default profile ("log-default")
 // is where internal/compress accrues its profile-less compressions (audit
 // iteration-2 finding 2). The profile is SLUGIFIED before entering the
 // namespace (slugProfile): semcache embeds the namespace verbatim in on-disk
@@ -381,9 +381,9 @@ func slugProfile(p string) string {
 // iteration-3 finding 1).
 func logNS(profile string) string {
 	if profile == "" {
-		return "log:default"
+		return "log-default"
 	}
-	return "log:" + slugProfile(profile)
+	return "log-" + slugProfile(profile)
 }
 
 // sanitizeModel constrains an LLM model name to the semcache-safe namespace

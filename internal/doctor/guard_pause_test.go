@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -12,10 +13,14 @@ import (
 )
 
 func TestCheckGuardPause(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("guardpause uses POSIX flock not supported on Windows")
+	}
 	root := t.TempDir()
 	home := t.TempDir()
 	registry := filepath.Join(home, ".kern", "guard", "pauses.jsonl")
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 
 	pauseFinding := func() Finding {
 		for _, d := range guardpause.DoctorFindings(root) {
@@ -61,6 +66,7 @@ func TestCheckGuardStalePauseRegistry(t *testing.T) {
 	root := t.TempDir()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	var finding Finding
 	for _, d := range guardpause.DoctorFindings(root) {
 		if d.Check == "guard-pause-registry" {

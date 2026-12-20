@@ -37,6 +37,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -98,7 +99,7 @@ func SocketPath(root string) string {
 	if err != nil {
 		abs = root
 	}
-	abs = filepath.Clean(abs)
+	abs = normalizePath(filepath.Clean(abs))
 	long := filepath.Join(abs, ".kern", "daemon-"+binaryKey()+".sock")
 	if len(long) <= maxSocketPath {
 		return long
@@ -320,14 +321,16 @@ func Ensure(root, version string) error {
 	if err := os.MkdirAll(filepath.Join(root, ".kern"), 0o755); err != nil {
 		return err
 	}
-	logf, err := os.OpenFile(LogPath(root), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
-	if err != nil {
-		return err
-	}
-	defer logf.Close()
 	cmd := exec.Command(exe, "daemon", "serve", "--root", root)
-	cmd.Stdout = logf
-	cmd.Stderr = logf
+	if runtime.GOOS != "windows" {
+		logf, err := os.OpenFile(LogPath(root), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+		if err != nil {
+			return err
+		}
+		defer logf.Close()
+		cmd.Stdout = logf
+		cmd.Stderr = logf
+	}
 	cmd.Env = append(os.Environ(),
 		"KERN_DAEMON_CHILD=1",
 		"KERN_INDEX_MEMCACHE=1",

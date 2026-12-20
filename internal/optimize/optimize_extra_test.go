@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -331,6 +332,14 @@ func TestRunBuildJSONNotCompacted(t *testing.T) {
 	// "ok" — entry 200 is well past the compactor's 60-line head and only
 	// survives if compaction never ran.
 	cmd := `printf '{"entries": [' ; for i in $(seq 1 300); do if [ $((i % 3)) -eq 0 ]; then printf '\n  {"ID":"e%s","Result":"error"},' "$i"; else printf '\n  {"ID":"e%s","Result":"ok"},' "$i"; fi; done ; printf '\n]}'`
+	if runtime.GOOS == "windows" {
+		script := filepath.Join(t.TempDir(), "emit_json.ps1")
+		body := "Write-Output '{\"entries\": ['\n1..300 | ForEach-Object {\n  if ($_ % 3 -eq 0) {\n    Write-Output \"  {`\"ID`\":`\"e$_`\",`\"Result`\":`\"error`\"},\"\n  } else {\n    Write-Output \"  {`\"ID`\":`\"e$_`\",`\"Result`\":`\"ok`\"},\"\n  }\n}\nWrite-Output ']}'\n"
+		if err := os.WriteFile(script, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cmd = "powershell -NoProfile -ExecutionPolicy Bypass -File " + script
+	}
 	res, err := RunBuild(context.Background(), cmd, "", Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -378,11 +387,15 @@ func TestRunBuildMissingWorkdir(t *testing.T) {
 		t.Fatalf("res.Output should carry the workdir message, got %q", res.Output)
 	}
 	// A valid workdir still runs normally.
-	ok, err := RunBuild(context.Background(), "pwd", t.TempDir(), Options{})
+	okCmd := "pwd"
+	if runtime.GOOS == "windows" {
+		okCmd = "cd"
+	}
+	ok, err := RunBuild(context.Background(), okCmd, t.TempDir(), Options{})
 	if err != nil {
 		t.Fatalf("valid workdir should run, got %v", err)
 	}
-	if !strings.Contains(ok.Output, "cmd: pwd") {
+	if !strings.Contains(ok.Output, "cmd: "+okCmd) {
 		t.Fatalf("expected cmd: prefix, got %q", ok.Output)
 	}
 }
@@ -497,7 +510,11 @@ func TestPromptRecordsRunBuildStats(t *testing.T) {
 		t.Fatal(err)
 	}
 	Recorder = r
-	if _, err := RunBuild(context.Background(), "true", t.TempDir(), Options{Session: "build-test"}); err != nil {
+	noopCmd := "true"
+	if runtime.GOOS == "windows" {
+		noopCmd = "exit 0"
+	}
+	if _, err := RunBuild(context.Background(), noopCmd, t.TempDir(), Options{Session: "build-test"}); err != nil {
 		t.Fatal(err)
 	}
 	sum, err := r.Summarize(7, "build-test")
@@ -571,7 +588,7 @@ func TestLogSemcacheProfileIsolation(t *testing.T) {
 		t.Fatalf("profile A semantic hit must reuse the stored output")
 	}
 
-	// The default profile is a THIRD namespace ("log:default"): nothing
+	// The default profile is a THIRD namespace ("log-default"): nothing
 	// cross-serves into it either.
 	def, err := Log(nearDup, Options{Cache: true})
 	if err != nil {

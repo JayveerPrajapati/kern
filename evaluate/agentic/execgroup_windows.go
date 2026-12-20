@@ -2,15 +2,20 @@
 
 package main
 
-import "os/exec"
+import (
+	"os/exec"
+	"strconv"
+)
 
-// setGroupAttr is a no-op where process groups do not exist; the direct
-// child is still killed on timeout.
+// setGroupAttr is a no-op where POSIX process groups do not exist.
 func setGroupAttr(*exec.Cmd) {}
 
-// killGroup kills just the direct child.
+// killGroup terminates the full process tree on Windows via taskkill /T /F
+// before falling back to Kill on the direct child.
 func killGroup(cmd *exec.Cmd) {
-	if cmd.Process != nil {
-		_ = cmd.Process.Kill()
+	if cmd == nil || cmd.Process == nil {
+		return
 	}
+	_ = exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(cmd.Process.Pid)).Run()
+	_ = cmd.Process.Kill()
 }

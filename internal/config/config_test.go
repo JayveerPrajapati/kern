@@ -486,7 +486,8 @@ func TestFileStrings(t *testing.T) {
 func TestEnvConfinementRoots(t *testing.T) {
 	root := t.TempDir()
 	victim := t.TempDir()
-	writeConfig(t, root, `{"mcp": {"roots": ["`+victim+`"]}}`)
+	escapedVictim := strings.ReplaceAll(victim, `\`, `\\`)
+	writeConfig(t, root, `{"mcp": {"roots": ["`+escapedVictim+`"]}}`)
 	t.Setenv("KERN_MCP_ROOTS", "")
 	t.Setenv("KERN_ROOTS", "")
 	t.Setenv("KERN_MCP_ALLOW_CONFIG_ROOTS", "")

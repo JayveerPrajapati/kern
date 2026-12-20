@@ -93,6 +93,15 @@ func runDaemon(rest []string) int {
 		fatal("daemon: resolve root: %v", absErr)
 	}
 	switch sub {
+	case "start":
+		if err := daemon.Ensure(abs, version); err != nil {
+			fmt.Fprintf(os.Stderr, "daemon: start failed: %v\n", err)
+			return 1
+		}
+		if resp, err := daemon.Status(abs); err == nil {
+			fmt.Printf("daemon: running pid=%d version=%s\nsocket=%s\n", resp.Pid, resp.Version, daemon.SocketPath(abs))
+		}
+		return 0
 	case "serve":
 		return daemonServe(abs)
 	case "status":
@@ -155,7 +164,7 @@ func runDaemon(rest []string) int {
 		}
 		return 0
 	default:
-		fatalUsage("daemon: unknown subcommand %q (want serve, status, or stop)", sub)
+		fatalUsage("daemon: unknown subcommand %q (want start, serve, status, or stop)", sub)
 	}
 	return 2
 }

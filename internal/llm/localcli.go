@@ -37,14 +37,14 @@ var localCliAgents = map[string]func(bin string) []string{
 }
 
 // cliTimeout returns the per-call timeout for CLI providers
-// (KERN_LLM_CLI_TIMEOUT seconds; default 20).
+// (KERN_LLM_CLI_TIMEOUT seconds; default 5).
 func cliTimeout() time.Duration {
 	if v := os.Getenv("KERN_LLM_CLI_TIMEOUT"); v != "" {
 		if secs, err := strconv.Atoi(v); err == nil && secs > 0 {
 			return time.Duration(secs) * time.Second
 		}
 	}
-	return 20 * time.Second
+	return 5 * time.Second
 }
 
 // NewLocalCliProvider returns a provider that shells out to the named agent
@@ -84,6 +84,11 @@ func (c *LocalCliProvider) Installed() bool {
 // prompts are joined (CLI agents have no separate system role). Output is the
 // CLI's stdout; a non-zero exit surfaces stderr in the error.
 func (c *LocalCliProvider) Generate(ctx context.Context, system, user string, opts Options) (string, error) {
+	if c.timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, c.timeout)
+		defer cancel()
+	}
 	prompt := user
 	if system != "" {
 		prompt = system + "\n\n" + user
@@ -109,7 +114,10 @@ func (c *LocalCliProvider) Generate(ctx context.Context, system, user string, op
 		// only the parent orphaned them (observed PPID 1, CPU-burning,
 		// editing files).
 		killProcessGroup(cmd)
-		<-done
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+		}
 		return "", fmt.Errorf("llm: %s: %v", c.name, ctx.Err())
 	case err := <-done:
 		if err != nil {

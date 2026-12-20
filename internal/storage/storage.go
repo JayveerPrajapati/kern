@@ -121,7 +121,7 @@ func (s *LocalStore) List(ctx context.Context) ([]Entry, error) {
 	out := make([]Entry, 0, len(entries))
 	for _, de := range entries {
 		name := de.Name()
-		if de.IsDir() || !strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".tmp") {
+		if de.IsDir() || strings.HasPrefix(name, ".") || !strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".tmp") {
 			continue
 		}
 		b, err := os.ReadFile(filepath.Join(s.dir, name))

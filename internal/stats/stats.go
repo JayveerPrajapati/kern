@@ -157,6 +157,7 @@ func (r *Recorder) walkEntries(days int, session string, fn func(Entry)) error {
 			fn(e)
 		}
 		if serr := sc.Err(); serr != nil {
+			_ = f.Close()
 			return fmt.Errorf("stats: %s: %w", de.Name(), serr)
 		}
 		_ = f.Close()
@@ -195,7 +196,7 @@ func (r *Recorder) Roots(days int, session string) ([]string, error) {
 	roots := make(map[string]struct{})
 	err := r.walkEntries(days, session, func(e Entry) {
 		if e.Root != "" {
-			roots[e.Root] = struct{}{}
+			roots[absPath(e.Root)] = struct{}{}
 		}
 	})
 	if err != nil {
@@ -211,14 +212,21 @@ func absPath(root string) string {
 	if abs, err := filepath.Abs(root); err == nil {
 		root = abs
 	}
-	return filepath.Clean(root)
+	root = filepath.Clean(root)
+	// Normalize Windows drive-letter casing (uppercase, matching filepath.Abs)
+	// so `C:\repo` and `c:\repo` merge into a single project bucket in
+	// `kern stats --by-root`.
+	if len(root) >= 2 && root[1] == ':' && root[0] >= 'a' && root[0] <= 'z' {
+		root = string(root[0]-('a'-'A')) + root[1:]
+	}
+	return root
 }
 
 func (r *Recorder) summarize(days int, session, root string) (*Summary, error) {
 	sum := &Summary{ByOperation: make(map[Operation]int)}
 	sessions := make(map[string]struct{})
 	if err := r.walkEntries(days, session, func(e Entry) {
-		if root != "" && e.Root != root {
+		if root != "" && absPath(e.Root) != root {
 			return
 		}
 		sessions[e.Session] = struct{}{}
@@ -226,6 +234,12 @@ func (r *Recorder) summarize(days int, session, root string) (*Summary, error) {
 			sum.ToolCalls++
 			if e.Slice {
 				sum.SliceReadTokens += e.AfterTokens
+			}
+			if e.BeforeTokens > 0 || e.SavedTokens > 0 {
+				sum.BeforeTotal += e.BeforeTokens
+				sum.AfterTotal += e.AfterTokens
+				sum.SavedTotal += e.SavedTokens
+				sum.CostSaved += e.CostSavedUSD
 			}
 			return
 		}

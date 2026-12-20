@@ -168,7 +168,7 @@ func (s *LogStore) confirmShadowState() {
 	}
 	for _, de := range des {
 		name := de.Name()
-		if de.IsDir() || !strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".tmp") {
+		if de.IsDir() || strings.HasPrefix(name, ".") || !strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".tmp") {
 			continue
 		}
 		s.shadowGone = false
@@ -295,7 +295,7 @@ func (s *LogStore) listLegacy(ctx context.Context) ([]Entry, error) {
 	var out []Entry
 	for _, de := range entries {
 		name := de.Name()
-		if de.IsDir() || !strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".tmp") {
+		if de.IsDir() || strings.HasPrefix(name, ".") || !strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".tmp") {
 			continue
 		}
 		b, err := os.ReadFile(filepath.Join(s.dir, name))
@@ -420,7 +420,7 @@ func (s *LogStore) RewriteAll(ctx context.Context, entries []Entry) error {
 	}
 	for _, de := range des {
 		name := de.Name()
-		if de.IsDir() || !strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".tmp") {
+		if de.IsDir() || strings.HasPrefix(name, ".") || !strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".tmp") {
 			continue
 		}
 		if err := os.Remove(filepath.Join(s.dir, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {

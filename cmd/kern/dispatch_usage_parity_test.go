@@ -84,7 +84,7 @@ var goldenUsageFlags = map[string][]string{
 
 	"ast": {"--all", "--root"},
 
-	"audit": {"--file", "--json", "--keep", "--limit", "--tail", "--root"},
+	"audit": {"--file", "--json", "--keep", "--limit", "--strict", "--tail", "--root"},
 
 	"authorize-context": {"--agent", "--task", "--deny-path", "--symbol", "--root", "--json"},
 

@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -34,7 +35,7 @@ func staleCandidateSockets(root string) []string {
 	if err != nil {
 		abs = root
 	}
-	abs = filepath.Clean(abs)
+	abs = normalizePath(filepath.Clean(abs))
 	var sockets []string
 	if long, err := filepath.Glob(filepath.Join(abs, ".kern", "daemon-*.sock")); err == nil {
 		sockets = append(sockets, long...)
@@ -73,6 +74,15 @@ func stopSocket(sock string, requestTimeout, shutdownTimeout time.Duration) erro
 	if _, err := dialCall(sock, Request{Op: OpStop}, requestTimeout); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
+		}
+		// Only remove the socket file when the connection was actively refused
+		// (a dead socket left by a crashed/killed daemon); preserve live sockets
+		// that timed out or returned a protocol error.
+		msg := strings.ToLower(err.Error())
+		if strings.Contains(msg, "connection refused") || strings.Contains(msg, "actively refused") {
+			if _, serr := os.Stat(sock); serr == nil {
+				_ = os.Remove(sock)
+			}
 		}
 		return fmt.Errorf("stop request: %w", err)
 	}

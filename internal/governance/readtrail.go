@@ -36,6 +36,9 @@ func ReadAuditTrail(ctx context.Context, root, taskID string) ([]govaudit.AuditE
 		if err := storage.UnmarshalValue(e.Value, &entry); err != nil {
 			continue // malformed entry — skip, never fail the whole trail
 		}
+		if entry.ID == "" && entry.Hash == "" && entry.Timestamp.IsZero() {
+			continue // metadata envelope / non-entry record
+		}
 		if taskID != "" && entry.TaskID != taskID {
 			continue
 		}

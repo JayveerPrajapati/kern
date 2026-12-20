@@ -1595,7 +1595,8 @@ func TestAuditLockMissingDirAutoCreatedAndLocked(t *testing.T) {
 // unlocked" and wrote the chain unlocked.
 func TestAuditLockUnacquirableFailsClosed(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home) // redirect the dropped-audit sidecar
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // redirect the dropped-audit sidecar
 
 	dir := t.TempDir()
 	store := storage.NewLocal(dir)
@@ -1770,6 +1771,7 @@ func TestAppendExternalFailsBoundedWhenLockHeld(t *testing.T) {
 func TestPersistFailureCountsDroppedAndMarksSidecar(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 
 	// A store rooted under a regular FILE fails every Put (the path can
 	// never become a directory) — the canonical persistence failure.
