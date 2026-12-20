@@ -79,7 +79,7 @@ the only server that honors these roots.)
 `KERN_MCP_SINGLE_TOOL` / `KERN_MCP_HIGH_LEVEL_ONLY` shape both what `tools/list`
 **advertises** and which tools a direct `tools/call` accepts. `kern_meta` still
 routes to the full catalog. The direct eleven-tool surface is the default;
-`KERN_MCP_FULL=1` advertises the full 34-tool catalog;
+`KERN_MCP_FULL=1` advertises the full 35-tool catalog;
 `KERN_MCP_PHASE=explore|plan|edit|verify` filters it down to the active
 agent phase plus the always-on meta/cross tools; `KERN_MCP_CATEGORY=<family>`
 keeps one tool family (e.g. `graph`, `verify`) with `kern_meta` always present;

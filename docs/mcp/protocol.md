@@ -132,7 +132,7 @@ the in-flight request with that id.
 ```
 → `{"jsonrpc":"2.0","id":3,"result":{"tools":[...]}}`
 
-Payload size (accepted, documented floor): the full 34-tool surface
+Payload size (accepted, documented floor): the full 35-tool surface
 serializes to roughly 41KB (~10K tokens) because descriptions, enums,
 and per-property contracts are served in full — schema fidelity is the
 product. `listChanged: false` (§3.1) means a client fetches this once
@@ -272,7 +272,7 @@ must bypass the advertised-surface check for direct calls.
 | Env var | Effect |
 |---|---|
 | `KERN_MCP_PHASE` | `explore` \| `plan` \| `edit` \| `verify` — advertise only that phase's shortlist plus always-on meta/cross tools |
-| `KERN_MCP_FULL=1` | Advertise the full 34-tool catalog (default is the direct eleven-tool surface) |
+| `KERN_MCP_FULL=1` | Advertise the full 35-tool catalog (default is the direct eleven-tool surface) |
 | `KERN_MCP_SINGLE_TOOL=1` | Advertise only `kern_meta` |
 | `KERN_MCP_HIGH_LEVEL_ONLY=1` | Legacy mid-size surface: the 6-tool `highLevelTools` set (deprecated; prefer the full catalog) |
 | `KERN_MCP_CATEGORY=<family>` | Advertise only one functional family — one of `analyze`, `agent`, `arch`, `ast`, `context`, `doc`, `edit`, `evidence`, `exec`, `framework`, `graph`, `governance`, `incident`, `lock`, `memory`, `meta`, `mcpbridge`, `optimize`, `org`, `project`, `review`, `task`, `verify` (e.g. `kern_search` is `graph`); `kern_meta` always stays |
@@ -312,7 +312,7 @@ Every tool carries a `riskLevel` so governed clients can gate access:
 | `high` | Security-sensitive or destructive | 3 |
 | `critical` | Arbitrary command execution or deployment | 1 |
 
-Counts sum to the 34-tool catalog (see `docs/tool-catalog.md`).
+Counts sum to the 35-tool catalog (see `docs/tool-catalog.md`).
 
 ## 7. Phase model
 

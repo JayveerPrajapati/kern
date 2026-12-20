@@ -48,6 +48,34 @@ jobs:
       - name: Run govulncheck
         run: govulncheck ./...
 
+  # Test and vulnerability-audit the optional Rust accelerator sidecar.
+  rust-accel:
+    name: Rust accel (test + audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Run cargo test
+        run: cargo test --manifest-path rust/kern-accel/Cargo.toml
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+      - name: Run cargo audit
+        run: cargo audit -f rust/kern-accel/Cargo.lock
+
+  # Automated license compliance check for Go modules and Rust crates.
+  license-check:
+    name: License compliance check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: ./.github/actions/go-env
+      - name: Check Go module licenses (block forbidden/restricted)
+        run: go run github.com/google/go-licenses@v1.6.0 check ./... --disallowed_types=forbidden,restricted
+      - name: Check Rust crate licenses (cargo-deny)
+        run: |
+          cargo install cargo-deny --locked
+          cargo deny --manifest-path rust/kern-accel/Cargo.toml check licenses
+
   # Syntax- and expression-check every workflow and composite action. Catches
   # the class of bug where a workflow parses fine but a step can never run (an
   # `if:` reading a context that does not exist) before it ships. Pinned by
@@ -195,7 +223,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [test, lint-and-vuln, actionlint, kern-gate, headroom-advisory, e2e, global-install-smoke, platform-tests]
+    needs: [test, lint-and-vuln, rust-accel, license-check, actionlint, kern-gate, headroom-advisory, e2e, global-install-smoke, platform-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -41,27 +41,34 @@ class Kern < Formula
   license "MIT"
 
   depends_on "go" => :build
+  depends_on "rust" => :build
 
   def install
     # Pin the Go toolchain to a known-good release that satisfies go.mod's
     # `go 1.27.0` directive; Homebrew's go shim honors HOMEBREW_GO_VERSION.
     # Keep the pin (rather than dropping it) so brew installs are deterministic.
-    ENV["HOMEBREW_GO_VERSION"] = "1.27.2"
+    ENV["HOMEBREW_GO_VERSION"] = "1.27.5"
     system "go", "build", "-buildvcs=false", "-tags", "sqlite,notreesitter", "-ldflags", "-X main.version=#{version} -X github.com/JayveerPrajapati/kern/internal/version.Version=#{version}", "-o", "kern", "./cmd/kern"
     system "go", "build", "-buildvcs=false", "-tags", "sqlite,notreesitter", "-ldflags", "-X main.version=#{version} -X github.com/JayveerPrajapati/kern/internal/version.Version=#{version}", "-o", "kern-mcp", "./cmd/kern-mcp"
+    system "cargo", "build", "--release", "--locked", "--manifest-path", "rust/kern-accel/Cargo.toml"
+    cp "rust/kern-accel/target/release/kern-accel", "kern-accel"
     # macOS Gatekeeper kills unsigned binaries with SIGKILL (exit 137); apply
     # an ad-hoc signature so the built copies are executable.
     if OS.mac?
       system "codesign", "--force", "--sign", "-", "kern"
       system "codesign", "--force", "--sign", "-", "kern-mcp"
+      system "codesign", "--force", "--sign", "-", "kern-accel"
     end
     bin.install "kern"
     bin.install "kern-mcp"
+    bin.install "kern-accel"
   end
 
   test do
     assert_match /kern v?\d+\./, shell_output("#{bin}/kern version")
     assert_predicate bin/"kern-mcp", :exist?
+    assert_predicate bin/"kern-accel", :exist?
+    assert_match /kern-accel v?\d+\./, shell_output("#{bin}/kern-accel --version")
   end
 
   def caveats

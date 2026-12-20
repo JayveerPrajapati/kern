@@ -37,7 +37,7 @@ Run `kern setup` or check [`docs/mcp-client.md`](docs/mcp-client.md) for custom 
 
 ## MCP Tools & Routing
 
-By default, `kern` advertises a **direct eleven-tool surface**: `kern_buddy`, `kern_search`, `kern_explore`, `kern_context`, `kern_probe`, `kern_research`, `kern_impact`, `kern_graph`, `kern_review`, `kern_verify`, and the optional `kern_meta` router. `KERN_MCP_FULL=1` advertises the full 34-tool catalog directly; `kern_meta` routes within that same advertised surface with structured argument passthrough.
+By default, `kern` advertises a **direct eleven-tool surface**: `kern_buddy`, `kern_search`, `kern_explore`, `kern_context`, `kern_probe`, `kern_research`, `kern_impact`, `kern_graph`, `kern_review`, `kern_verify`, and the optional `kern_meta` router. `KERN_MCP_FULL=1` advertises the full 35-tool catalog directly; `kern_meta` routes within that same advertised surface with structured argument passthrough.
 
 | Core Tool | Purpose | What it Replaces |
 |---|---|---|
@@ -74,7 +74,7 @@ By default, `kern` advertises a **direct eleven-tool surface**: `kern_buddy`, `k
 | **`kern_fetch_raw_anchor`** | Re-read truncated output | Lost truncated output |
 | **`kern_arch`** | Architecture overview and coupling warnings | Guesswork architecture |
 
-*The eleven ***(default)*** tools are the direct advertised surface. `KERN_MCP_FULL=1` advertises all 34 tools directly, while `kern_meta` routes within the advertised surface behind its governance gates. `KERN_MCP_PHASE=explore|plan|edit|verify` filters either surface, and `KERN_MCP_SINGLE_TOOL=1` collapses to `kern_meta` alone.*
+*The eleven ***(default)*** tools are the direct advertised surface. `KERN_MCP_FULL=1` advertises all 35 tools directly, while `kern_meta` routes within the advertised surface behind its governance gates. `KERN_MCP_PHASE=explore|plan|edit|verify` filters either surface, and `KERN_MCP_SINGLE_TOOL=1` collapses to `kern_meta` alone.*
 
 For the generated tool-selection guide, routing matrix, risk levels, and
 when-to-use guidance, see [`docs/tool-selection.md`](docs/tool-selection.md).

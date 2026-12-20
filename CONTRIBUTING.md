@@ -85,6 +85,24 @@ Conventional commits, scope = package or surface:
 Keep commits local-first and self-verifying: the message states what
 changed, why, and how it was verified (which tests ran).
 
+### Developer Certificate of Origin (DCO)
+
+Every commit submitted to this repository must certify that you have the right
+to submit the work under the project's [MIT license](LICENSE) by including a
+`Signed-off-by` trailer:
+
+```bash
+git commit -s -m "fix(sec): describe the change"
+```
+
+This adds:
+
+```text
+Signed-off-by: Your Name <you@example.com>
+```
+
+By signing off, you agree to the [Developer Certificate of Origin 1.1](https://developercertificate.org/).
+
 ## Verification bar
 
 - Targeted package tests while iterating — `make test-touched` does this

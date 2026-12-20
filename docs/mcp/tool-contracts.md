@@ -23,47 +23,48 @@ The server rejects **null**, **object** and **array** values for string-typed ar
 
 | Metric | Value |
 |---|---|
-| Total tools | 34 |
-| Phases | explore (13), plan (5), edit (3), verify (3), meta (1), cross (9) |
-| Risk levels | low (22), medium (8), high (3), critical (1) |
+| Total tools | 35 |
+| Phases | explore (13), plan (5), edit (4), verify (3), meta (1), cross (9) |
+| Risk levels | low (22), medium (8), high (4), critical (1) |
 
 ## Full catalog (summary)
 
 | Tool | Phase | Risk | Description |
 |---|---|---|---|
 | `kern_apply` | edit | high | Use instead of shell file writes: transactional edits — sandboxed compile gate, scoped `go test`, automatic rollback on failure, deterministic receipt. Pass {path, content} NEW COMPLETE files. |
-| `kern_arch` | explore | low | Architecture overview from call-graph communities: subsystems with hubs/packages, plus coupling warnings ranking the cross-community call bundles that make changes ripple. Large by default — set max_output to bound it. |
+| `kern_arch` | explore | low | Architecture overview from call-graph communities: subsystems with hubs/packages plus coupling warnings ranking cross-community call bundles. Large; set max_output to bound it. |
 | `kern_ast_search` | explore | low | AST-level symbol search over the indexed project (all indexed languages — Go extraction richest): patterns like 'func greet', 'type *User*'. |
-| `kern_buddy` | explore | low | Session-start onboarding digest — the project's conventions, layout, entry points, gotchas and prior project memory distilled from the index, docs and history. Use instead of exploring with glob/ls/read. |
-| `kern_compact_file` | explore | low | Compact symbolic summary of a source file (functions, types, line numbers) instead of reading the whole file. tier=full for verbatim, tier=folded for signatures. Use before reading files in large codebases. |
+| `kern_buddy` | explore | low | Session-start onboarding digest: conventions, layout, entry points, gotchas and project memory distilled from the index, docs and history. Use instead of glob/ls/read. |
+| `kern_compact_file` | explore | low | Compact symbolic summary of a source file (functions, types, line numbers) instead of reading it whole. tier=full verbatim, tier=folded signatures. |
 | `kern_context` | explore | low | Return the minimal relevant source slice for a symbol: definition source, callers, and what it calls. |
-| `kern_doc` | cross | medium | Project documentation: action=search queries the local doc index (n-gram + optional semantic), action=fetch pulls one operator-approved public docs page into the index (KERN_DOC_FETCH_DOMAINS; kern's ONLY network call), action=index pre-indexes the docs tree (semantic=true adds Ollama embeddings). |
-| `kern_evidence` | verify | medium | Signed-evidence toolkit: verify validates a bundle (tamper-seal, signature, audit-chain replay), explain renders it in plain language, export builds a signed bundle, anchor validates a code claim and issues a tamper-evident SHA-256 certificate. |
-| `kern_exec` | edit | critical | One-off runs instead of raw bash: network-isolated; stdout verbatim, stderr appended under a marker. Code runs in a discarded temp dir; shell commands run in the workdir, writes confined there + build caches (darwin). Credentials denied; fails closed unisolated without KERN_ALLOW_UNISOLATED=1. |
-| `kern_explore` | explore | low | Use instead of reading a whole file: one-call symbol exploration. Default is concise (definition + caller/callee/blast counts + risk); mode=balanced adds top callers/callees/affected files; mode=evidence returns source, callers, callees, and blast radius. |
+| `kern_doc` | cross | medium | Project documentation: action=search queries the local doc index, action=fetch pulls one operator-approved docs page (ONLY network call), action=index pre-indexes the docs tree. |
+| `kern_edit_symbol` | edit | high | Symbol-scoped safe edit: replace a symbol's declaration/body by indexed name span, then run transactional compile gate and optional tests via kern_apply. |
+| `kern_evidence` | verify | medium | Signed evidence: verify a bundle (tamper-seal, signature, audit-chain replay), explain it, export a signed bundle, or anchor a code claim into a tamper-evident certificate. |
+| `kern_exec` | edit | critical | One-off isolated runs instead of raw bash: network-isolated; stdout verbatim, stderr marked. Code runs in a discarded temp dir; shell commands in workdir, writes confined (+ build caches on darwin). Fails closed unisolated. |
+| `kern_explore` | explore | low | Use instead of reading a whole file: one-call symbol exploration. Concise (default): definition, caller/callee/blast counts, risk; balanced adds top callers/callees/files; evidence adds source and full radius. |
 | `kern_fetch_raw_anchor` | cross | low | Fetch raw text segments truncated by kern (anchor markers); pulls full logs/code slices on demand. |
-| `kern_fit_context` | plan | low | Fit targeted files, symbols or queries into a token budget via tiered AST folding (Full Source -> Signatures -> Summary). Pass at least one of files, symbols or query — with none, the call returns "No matching files or symbols found to fit." |
-| `kern_graph` | explore | low | One-call graph context: a symbol's call-graph neighbourhood — callers first, then callees, every edge tagged with its provenance tier; use format=one-line for the compact single-line adjacency. |
+| `kern_fit_context` | plan | low | Fit targeted files, symbols or queries into a token budget via tiered AST folding (source -> signatures -> summary). Needs at least one of files/symbols/query. |
+| `kern_graph` | explore | low | One-call call-graph neighbourhood: callers then callees, each edge tagged with provenance tier; format=one-line gives compact adjacency. |
 | `kern_heal` | edit | high | Self-correction loop: run validation, ask a local Ollama model to fix failing files in a throwaway snapshot, re-validate. Never edits the working tree. |
-| `kern_impact` | plan | medium | Use BEFORE editing: impact/blast radius of changing a symbol — affected symbols/files/services/tests, deterministic risk. Types aggregate their methods and constructors, never a false all-clear. Read-only; risk=true = governance risk. |
+| `kern_impact` | plan | medium | Use BEFORE editing: blast radius of changing a symbol — affected symbols/files/services/tests and deterministic risk. Types aggregate methods/constructors, never a false all-clear. risk=true returns governance risk. |
 | `kern_mask_pii` | cross | low | Locally scan text for secrets/PII (API keys, passwords, tokens, URLs, emails). |
-| `kern_memory` | cross | medium | Project brain memory, one tool for every action: add a lesson, list stored lessons, recall by prompt, ranked recall with decay half-life, remove by list-index or text prefix, or clear the whole store. |
+| `kern_memory` | cross | medium | Project memory: action=add/list/recall/ranked/remove/clear lessons, with prompt recall and decay half-life. |
 | `kern_meta` | meta | medium | Use when unsure which tool fits: describe what you need in natural language; kern classifies and runs the right tool(s). Full catalog reachable through this router. |
-| `kern_optimize` | cross | low | Compress context: action=prompt compresses and masks a raw prompt, action=log strips log noise (errors/warnings/stack traces), action=output compresses an LLM response. Not cacheable: prompt optimization injects project memory and session state. |
+| `kern_optimize` | cross | low | Compress context: action=prompt masks/compresses a prompt, action=log strips log noise, action=output compresses an LLM response. Not cacheable (prompt mode uses project memory). |
 | `kern_path` | explore | low | Shortest call path between two symbols, following in-project call edges in either direction. |
 | `kern_plan` | plan | medium | Use before a refactor: produce an implementation plan for a proposed change — affected files, dependencies, risks, required validation. Deterministic; no LLM. |
 | `kern_plan_context` | plan | low | Deterministically plan which context to include for a change: classify the task type, score evidence classes by policy, fit the selection to a token budget. Explainable; json=true returns the structured plan. |
 | `kern_probe` | explore | low | Micro-context router: extract symbols from a task (bug report, error text) and return a budget-capped bundle of definitions, callers, callees and tests. |
 | `kern_project_map` | explore | low | Return a compressed map of a whole project: every source file with its symbols and line counts. |
 | `kern_research` | explore | low | Read-only multi-symbol research: deterministically rank task keywords, combine definitions, callers, callees, tests, impact and affected files, then fit one compact evidence bundle. No execution, writes, or network. |
-| `kern_review` | verify | low | Token-optimised code-review context for changed files: line-scoped changed symbols with callers, blast radius, risk and test gaps. Scope: a git range (default: working-tree changes) or an explicit file list. |
+| `kern_review` | verify | low | Token-optimised review context for changed files: changed symbols with callers, blast radius, risk and test gaps. Scope: git range (default working tree) or explicit files. |
 | `kern_run` | cross | high | Run an intent through the full task pipeline: compile it, select workflow + capabilities + agents, create the Task, run the policy preflight, return the result (task, workflow, risk/approval, caps, tools, agents, next steps). |
-| `kern_search` | explore | low | Use instead of grep/find: ranked free-text symbol search — symbols matching a query by name or file, best first; camelCase/plural/accent forgiving. semantic=true re-ranks via Ollama. |
+| `kern_search` | explore | low | Use instead of grep/find: ranked free-text symbol search by name/file, best first. semantic=true re-ranks via Ollama. |
 | `kern_semcache` | cross | medium | Inspect/manage the semantic cache serving similar prior queries: stats (default), list, clear, or similarity. |
 | `kern_skill` | cross | low | Bundled agent-skill catalog: action=catalog lists available runbooks, action=load returns one skill body (bundled first, then <root>/.kern/skills). |
 | `kern_stats` | cross | low | Return before/after token savings and cost estimates from kern optimizations, optionally filtered. |
 | `kern_swap` | plan | low | Swap fenced code blocks tagged lang:path to per-file symbolic signatures to fit a token budget, or expand them back |
-| `kern_verify` | verify | medium | Use instead of running build/test/lint by hand: verify a change with the unified engine (build, unit tests, security, architecture, dependency). Defaults to 'build' only; pass types=build,test for tests. fast=changed-scope build+tests; full=complete suite |
+| `kern_verify` | verify | medium | Use instead of manual build/test/lint: unified build, tests, security, architecture and dependency verification. Defaults to build only; types=build,test adds tests; fast/full scope changed or complete runs. |
 | `kern_why` | explore | low | Rationale and doc-reference report for a symbol: doc comment, who depends on it and why, in/out edge counts. |
 
 ## Detailed contracts
@@ -76,13 +77,13 @@ The server rejects **null**, **object** and **array** values for string-typed ar
 - **Risk level:** low
 - **Required:** none
 
-Architecture overview from call-graph communities: subsystems with hubs/packages, plus coupling warnings ranking the cross-community call bundles that make changes ripple. Large by default — set max_output to bound it.
+Architecture overview from call-graph communities: subsystems with hubs/packages plus coupling warnings ranking cross-community call bundles. Large; set max_output to bound it.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `max_output` | integer | no | Output cap in bytes (0 disables) |
-| `no_cache` | boolean | no | Bypass the session dedup/response cache |
-| `root` | string | no | Project root (default: cwd; stdio: workspace-confined) |
+| `max_output` | integer | no | Output cap in bytes (0=off) |
+| `no_cache` | boolean | no | Bypass cache/dedup |
+| `root` | string | no | Project root (default cwd) |
 | `slice` | string | no | Re-read truncated output (<anchor>:lines:A-B | <anchor>:tail:N) |
 
 ### `kern_ast_search`
@@ -96,10 +97,10 @@ AST-level symbol search over the indexed project (all indexed languages — Go e
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `limit` | integer | no | Max results (default 50) |
-| `max_output` | integer | no | Output cap in bytes (0 disables) |
-| `no_cache` | boolean | no | Bypass the session dedup/response cache |
+| `max_output` | integer | no | Output cap in bytes (0=off) |
+| `no_cache` | boolean | no | Bypass cache/dedup |
 | `pattern` | string | no | Symbol pattern. Prefixes: func, method, struct, interface, type, const, var, class. '*' wildcards supported |
-| `root` | string | no | Project root (default: cwd; stdio: workspace-confined) |
+| `root` | string | no | Project root (default cwd) |
 | `slice` | string | no | Re-read truncated output (<anchor>:lines:A-B | <anchor>:tail:N) |
 
 ### `kern_buddy`
@@ -108,14 +109,15 @@ AST-level symbol search over the indexed project (all indexed languages — Go e
 - **Risk level:** low
 - **Required:** none
 
-Session-start onboarding digest — the project's conventions, layout, entry points, gotchas and prior project memory distilled from the index, docs and history. Use instead of exploring with glob/ls/read.
+Session-start onboarding digest: conventions, layout, entry points, gotchas and project memory distilled from the index, docs and history. Use instead of glob/ls/read.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `max_output` | integer | no | Output cap in bytes (0 disables) |
+| `max_output` | integer | no | Output cap in bytes (0=off) |
 | `no_memory` | boolean | no | 'true' to skip the project-memory and recent-activity sections |
-| `root` | string | no | Project root (default: cwd; stdio: workspace-confined) |
+| `root` | string | no | Project root (default cwd) |
 | `slice` | string | no | Re-read truncated output (<anchor>:lines:A-B | <anchor>:tail:N) |
+| `task` | string | no | Optional task description to include top-5 relevant symbols in one shot |
 
 ### `kern_compact_file`
 
@@ -123,13 +125,13 @@ Session-start onboarding digest — the project's conventions, layout, entry poi
 - **Risk level:** low
 - **Required:** none
 
-Compact symbolic summary of a source file (functions, types, line numbers) instead of reading the whole file. tier=full for verbatim, tier=folded for signatures. Use before reading files in large codebases.
+Compact symbolic summary of a source file (functions, types, line numbers) instead of reading it whole. tier=full verbatim, tier=folded signatures.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `etag` | string | no | Conditional-fetch etag from a previous response |
-| `max_output` | integer | no | Output cap in bytes (0 disables) |
-| `no_cache` | boolean | no | Bypass the session dedup/response cache |
+| `etag` | string | no | Previous response etag |
+| `max_output` | integer | no | Output cap in bytes (0=off) |
+| `no_cache` | boolean | no | Bypass cache/dedup |
 | `path` | string | no | Absolute or relative path of the file to summarize |
 | `root` | string | no | Project root; when set, path must stay inside it (default: server cwd) |
 | `slice` | string | no | Re-read truncated output (<anchor>:lines:A-B | <anchor>:tail:N) |
@@ -147,13 +149,13 @@ Return the minimal relevant source slice for a symbol: definition source, caller
 |---|---|---|---|
 | `agent_id` | string | no | Governed mode: agent identity (omit for raw mode) |
 | `agent_token` | string | no | Governed mode: signed agent_id token |
-| `etag` | string | no | Conditional-fetch etag from a previous response |
+| `etag` | string | no | Previous response etag |
 | `lens` | string | no | Review lens: security|performance|maintainability|architecture|balanced, or '+'-joined (e.g. security+performance) |
 | `lines` | integer | no | Lines of source context around the definition (default 12) |
 | `max_tokens` | integer | no | Optional token budget cap; when provided, fits the slice within it deterministically |
-| `no_cache` | boolean | no | Bypass the session dedup/response cache |
+| `no_cache` | boolean | no | Bypass cache/dedup |
 | `profile` | string | no | Output profile: machine-json|action-first|human-readable|debug, or a profile from <root>/.kern/profiles.json |
-| `root` | string | no | Project root (default: cwd; stdio: workspace-confined) |
+| `root` | string | no | Project root (default cwd) |
 | `scope` | object | no | Governed mode: task scope {paths, denied_paths, services, envs, artifacts} |
 | `symbol` | string | no | Symbol name (e.g. 'greet') |
 | `task` | string | no | Governed mode: task ID (with agent_id) |
@@ -165,7 +167,7 @@ Return the minimal relevant source slice for a symbol: definition source, caller
 - **Risk level:** low
 - **Required:** none
 
-Use instead of reading a whole file: one-call symbol exploration. Default is concise (definition + caller/callee/blast counts + risk); mode=balanced adds top callers/callees/affected files; mode=evidence returns source, callers, callees, and blast radius.
+Use instead of reading a whole file: one-call symbol exploration. Concise (default): definition, caller/callee/blast counts, risk; balanced adds top callers/callees/files; evidence adds source and full radius.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -173,15 +175,16 @@ Use instead of reading a whole file: one-call symbol exploration. Default is con
 | `agent_token` | string | no | Governed mode: signed agent_id token |
 | `depth` | integer | no | Blast-radius hop cap (default 2, 0 = unlimited) |
 | `end_line` | integer | no | File-path mode: window end line (inclusive) |
-| `etag` | string | no | Conditional-fetch etag from a previous response |
+| `etag` | string | no | Previous response etag |
 | `explain` | boolean | no | Append the why-rationale section |
+| `lsp` | boolean | no | Append LSP references from the language server (KERN_LSP_ENRICH=1 also enables) |
 | `max` | integer | no | Max blast-radius symbols (default 30) |
-| `max_output` | integer | no | Output cap in bytes (0 disables) |
+| `max_output` | integer | no | Output cap in bytes (0=off) |
 | `max_tokens` | integer | no | Token budget for source + callee skeletons (default: verbatim) |
 | `min_confidence` | string | no | Prune callers/callees below this provenance tier (default: keep all) |
 | `mode` | string | no | Output mode: concise (default), balanced (top callers/callees/files), or evidence |
-| `no_cache` | boolean | no | Bypass the session dedup/response cache |
-| `root` | string | no | Project root (default: cwd; stdio: workspace-confined) |
+| `no_cache` | boolean | no | Bypass cache/dedup |
+| `root` | string | no | Project root (default cwd) |
 | `scope` | object | no | Governed mode: task scope {paths, denied_paths, services, envs, artifacts} |
 | `slice` | string | no | Re-read truncated output (<anchor>:lines:A-B | <anchor>:tail:N) |
 | `start_line` | integer | no | File-path mode: window start line (1-based) |
@@ -195,19 +198,19 @@ Use instead of reading a whole file: one-call symbol exploration. Default is con
 - **Risk level:** low
 - **Required:** none
 
-One-call graph context: a symbol's call-graph neighbourhood — callers first, then callees, every edge tagged with its provenance tier; use format=one-line for the compact single-line adjacency.
+One-call call-graph neighbourhood: callers then callees, each edge tagged with provenance tier; format=one-line gives compact adjacency.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `agent_id` | string | no | Governed mode: agent identity (omit for raw mode) |
 | `agent_token` | string | no | Governed mode: signed agent_id token |
 | `entities` | boolean | no | Append the entity-node block: digital-twin entities (API endpoints, DB tables, topics, services, deployments) |
-| `etag` | string | no | Conditional-fetch etag from a previous response |
+| `etag` | string | no | Previous response etag |
 | `format` | string | no | 'adjacency' (default): full report; 'one-line': compact single-line adjacency |
 | `max_tokens` | integer | no | Token budget for the names-only adjacency (default: adaptive, base 400 + 20/neighbor capped 2000; 0 = uncapped) |
 | `min_confidence` | string | no | Prune adjacency rows below this provenance tier (default: keep all) |
-| `no_cache` | boolean | no | Bypass the session dedup/response cache |
-| `root` | string | no | Project root (default: cwd; stdio: workspace-confined) |
+| `no_cache` | boolean | no | Bypass cache/dedup |
+| `root` | string | no | Project root (default cwd) |
 | `scope` | object | no | Governed mode: task scope {paths, denied_paths, services, envs, artifacts} |
 | `symbol` | string | no | Symbol name (simple name or Type.Method) |
 | `task` | string | no | Governed mode: task ID (with agent_id) |
@@ -225,8 +228,8 @@ Shortest call path between two symbols, following in-project call edges in eithe
 |---|---|---|---|
 | `from` | string | no | Source symbol (simple name or Type.Method) |
 | `min_confidence` | string | no | Search only edges at/above this provenance tier (default: every edge) |
-| `no_cache` | boolean | no | Bypass the session dedup/response cache |
-| `root` | string | no | Project root (default: cwd; stdio: workspace-confined) |
+| `no_cache` | boolean | no | Bypass cache/dedup |
+| `root` | string | no | Project root (default cwd) |
 | `to` | string | no | Target symbol (simple name or Type.Method) |
 
 ### `kern_probe`
@@ -241,8 +244,8 @@ Micro-context router: extract symbols from a task (bug report, error text) and r
 |---|---|---|---|
 | `max_tokens` | integer | no | Token budget for the bundle (default 4000) |
 | `min_confidence` | string | no | Prune anchor call rows below this provenance tier (default: keep all) |
-| `no_cache` | boolean | no | Bypass the session dedup/response cache |
-| `root` | string | no | Project root (default: cwd; stdio: workspace-confined) |
+| `no_cache` | boolean | no | Bypass cache/dedup |
+| `root` | string | no | Project root (default cwd) |
 | `task` | string | no | Natural-language task, bug report or error text mentioning symbols |
 
 ### `kern_project_map`
@@ -256,7 +259,7 @@ Return a compressed map of a whole project: every source file with its symbols a
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `max_files` | integer | no | Maximum number of files to include (default 500) |
-| `root` | string | no | Project root (default: cwd; stdio: workspace-confined) |
+| `root` | string | no | Project root (default cwd) |
 
 ### `kern_research`
 
@@ -270,8 +273,8 @@ Read-only multi-symbol research: deterministically rank task keywords, combine d
 |---|---|---|---|
 | `max_tokens` | integer | no | Token budget for the bundle (default 6000) |
 | `min_confidence` | string | no | Prune anchor call rows below this provenance tier (default: keep all) |
-| `no_cache` | boolean | no | Bypass the session dedup/response cache |
-| `root` | string | no | Project root (default: cwd; stdio: workspace-confined) |
+| `no_cache` | boolean | no | Bypass cache/dedup |
+| `root` | string | no | Project root (default cwd) |
 | `task` | string | no | Natural-language research task or question |
 
 ### `kern_search`
@@ -280,16 +283,16 @@ Read-only multi-symbol research: deterministically rank task keywords, combine d
 - **Risk level:** low
 - **Required:** none
 
-Use instead of grep/find: ranked free-text symbol search — symbols matching a query by name or file, best first; camelCase/plural/accent forgiving. semantic=true re-ranks via Ollama.
+Use instead of grep/find: ranked free-text symbol search by name/file, best first. semantic=true re-ranks via Ollama.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `etag` | string | no | Conditional-fetch etag from a previous response |
+| `etag` | string | no | Previous response etag |
 | `limit` | integer | no | Max results (default 20) |
-| `max_output` | integer | no | Output cap in bytes (0 disables) |
-| `no_cache` | boolean | no | Bypass the session dedup/response cache |
+| `max_output` | integer | no | Output cap in bytes (0=off) |
+| `no_cache` | boolean | no | Bypass cache/dedup |
 | `query` | string | no | Free-text query (symbol name, path fragment, or partial name) |
-| `root` | string | no | Project root (default: cwd; stdio: workspace-confined) |
+| `root` | string | no | Project root (default cwd) |
 | `semantic` | boolean | no | When 'true', re-rank by Ollama dense embeddings (requires embedding model) |
 | `slice` | string | no | Re-read truncated output (<anchor>:lines:A-B | <anchor>:tail:N) |
 
@@ -303,11 +306,11 @@ Rationale and doc-reference report for a symbol: doc comment, who depends on it 
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `etag` | string | no | Conditional-fetch etag from a previous response |
-| `max_output` | integer | no | Output cap in bytes (0 disables) |
+| `etag` | string | no | Previous response etag |
+| `max_output` | integer | no | Output cap in bytes (0=off) |
 | `min_confidence` | string | no | Prune caller rows below this provenance tier (default: keep all) |
-| `no_cache` | boolean | no | Bypass the session dedup/response cache |
-| `root` | string | no | Project root (default: cwd; stdio: workspace-confined) |
+| `no_cache` | boolean | no | Bypass cache/dedup |
+| `root` | string | no | Project root (default cwd) |
 | `symbol` | string | no | Symbol name or Receiver.Name |
 
 ## Plan — analyze / simulate
@@ -318,7 +321,7 @@ Rationale and doc-reference report for a symbol: doc comment, who depends on it 
 - **Risk level:** low
 - **Required:** none
 
-Fit targeted files, symbols or queries into a token budget via tiered AST folding (Full Source -> Signatures -> Summary). Pass at least one of files, symbols or query — with none, the call returns "No matching files or symbols found to fit."
+Fit targeted files, symbols or queries into a token budget via tiered AST folding (source -> signatures -> summary). Needs at least one of files/symbols/query.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -335,17 +338,17 @@ Fit targeted files, symbols or queries into a token budget via tiered AST foldin
 - **Risk level:** medium
 - **Required:** none
 
-Use BEFORE editing: impact/blast radius of changing a symbol — affected symbols/files/services/tests, deterministic risk. Types aggregate their methods and constructors, never a false all-clear. Read-only; risk=true = governance risk.
+Use BEFORE editing: blast radius of changing a symbol — affected symbols/files/services/tests and deterministic risk. Types aggregate methods/constructors, never a false all-clear. risk=true returns governance risk.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `change` | string | no | The symbol to change/remove (qualified name), e.g. 'helper' |
 | `kind` | string | no | Change kind to simulate (whatif.ChangeKind); defaults to remove_symbol |
-| `max_output` | integer | no | Output cap in bytes (0 disables) |
+| `max_output` | integer | no | Output cap in bytes (0=off) |
 | `new_target` | string | no | For change_dependency: the symbol Target now depends on |
 | `persist_task` | boolean | no | When true, persist the task record (default ephemeral) |
 | `risk` | boolean | no | When true, render the governance risk assessment contract instead of the impact report |
-| `root` | string | no | Project root (default: cwd; stdio: workspace-confined) |
+| `root` | string | no | Project root (default cwd) |
 | `slice` | string | no | Re-read truncated output (<anchor>:lines:A-B | <anchor>:tail:N) |
 
 ### `kern_plan`
@@ -360,7 +363,7 @@ Use before a refactor: produce an implementation plan for a proposed change — 
 |---|---|---|---|
 | `change` | string | no | The change to plan, e.g. 'Add a Greet function to main.go' |
 | `persist_task` | boolean | no | When true, persist the task record (default ephemeral) |
-| `root` | string | no | Project root (default: cwd; stdio: workspace-confined) |
+| `root` | string | no | Project root (default cwd) |
 
 ### `kern_plan_context`
 
@@ -375,7 +378,7 @@ Deterministically plan which context to include for a change: classify the task 
 | `budget` | integer | no | Token budget for the selection (default 0 = the policy's MaxTokens) |
 | `change` | string | no | Symbol name or change description to plan context for |
 | `json` | boolean | no | When true, return the structured plan as JSON instead of rendered text |
-| `root` | string | no | Project root (default: cwd; stdio: workspace-confined) |
+| `root` | string | no | Project root (default cwd) |
 
 ### `kern_swap`
 
@@ -407,8 +410,24 @@ Use instead of shell file writes: transactional edits — sandboxed compile gate
 | `dry_run` | boolean | no | Preview the unified diff without touching the live tree |
 | `edits` |  | no | Array of {path, content} edits (content = the NEW COMPLETE file; same shape as the refactor transaction edits); pass the array itself or its JSON encoding as a string |
 | `format` | string | no | Render style: text (default) or json (full result incl. receipt) |
-| `root` | string | no | Project root (default: cwd; stdio: workspace-confined) |
+| `root` | string | no | Project root (default cwd) |
 | `test` | boolean | no | Run `go test` on the packages of every modified .go file after the build gate (rollback on failure) |
+
+### `kern_edit_symbol`
+
+- **Phase:** edit
+- **Risk level:** high
+- **Required:** none
+
+Symbol-scoped safe edit: replace a symbol's declaration/body by indexed name span, then run transactional compile gate and optional tests via kern_apply.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `dry_run` | boolean | no | Preview the unified diff without touching the live tree |
+| `replacement` | string | no | Complete replacement source for the symbol |
+| `root` | string | no | Project root (default cwd) |
+| `symbol` | string | no | Symbol name or Receiver.Name to replace |
+| `test` | boolean | no | Run `go test` on modified Go packages after compile gate |
 
 ### `kern_exec`
 
@@ -416,7 +435,7 @@ Use instead of shell file writes: transactional edits — sandboxed compile gate
 - **Risk level:** critical
 - **Required:** none
 
-One-off runs instead of raw bash: network-isolated; stdout verbatim, stderr appended under a marker. Code runs in a discarded temp dir; shell commands run in the workdir, writes confined there + build caches (darwin). Credentials denied; fails closed unisolated without KERN_ALLOW_UNISOLATED=1.
+One-off isolated runs instead of raw bash: network-isolated; stdout verbatim, stderr marked. Code runs in a discarded temp dir; shell commands in workdir, writes confined (+ build caches on darwin). Fails closed unisolated.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -444,7 +463,7 @@ Self-correction loop: run validation, ask a local Ollama model to fix failing fi
 | `force` | boolean | no | If true, attempt repairs even when the failing files carry a HIGH pre-edit verdict (default refuses) |
 | `max_rounds` | integer | no | Correction attempts (default 3) |
 | `model` | string | no | Ollama model (default KERN_MODEL or llama3.2) |
-| `root` | string | no | Project root (default: cwd; stdio: workspace-confined) |
+| `root` | string | no | Project root (default cwd) |
 | `task` | string | no | The original task the code is meant to fulfil (default: "Fix the failing build/test/syntax errors in this project.") |
 | `timeout` | integer | no | Validation timeout in seconds (default 120) |
 
@@ -456,7 +475,7 @@ Self-correction loop: run validation, ask a local Ollama model to fix failing fi
 - **Risk level:** medium
 - **Required:** none
 
-Signed-evidence toolkit: verify validates a bundle (tamper-seal, signature, audit-chain replay), explain renders it in plain language, export builds a signed bundle, anchor validates a code claim and issues a tamper-evident SHA-256 certificate.
+Signed evidence: verify a bundle (tamper-seal, signature, audit-chain replay), explain it, export a signed bundle, or anchor a code claim into a tamper-evident certificate.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -465,7 +484,7 @@ Signed-evidence toolkit: verify validates a bundle (tamper-seal, signature, audi
 | `expect_fingerprint` | string | no | Require the bundle to be signed by this key fingerprint (the trust anchor) |
 | `file` | string | no | Bundle JSON file to verify/explain, or the cited reference file (action=anchor); required without url |
 | `line` | integer | no | 1-based line number of the cited reference (action=anchor) |
-| `root` | string | no | Project root (default: cwd; stdio: workspace-confined) |
+| `root` | string | no | Project root (default cwd) |
 | `symbol` | string | no | Symbol name of the cited reference (action=anchor) |
 | `task_id` | string | no | Task ID to scope the export (default: current state) |
 | `url` | string | no | Bundle URL to fetch and verify/explain without cloning; required without file |
@@ -476,7 +495,7 @@ Signed-evidence toolkit: verify validates a bundle (tamper-seal, signature, audi
 - **Risk level:** low
 - **Required:** none
 
-Token-optimised code-review context for changed files: line-scoped changed symbols with callers, blast radius, risk and test gaps. Scope: a git range (default: working-tree changes) or an explicit file list.
+Token-optimised review context for changed files: changed symbols with callers, blast radius, risk and test gaps. Scope: git range (default working tree) or explicit files.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -485,7 +504,7 @@ Token-optimised code-review context for changed files: line-scoped changed symbo
 | `max_tokens` | integer | no | Maximum tokens for the review context (default 8000) |
 | `profile` | string | no | Output profile: machine-json|action-first|human-readable|debug, or a profile from <root>/.kern/profiles.json |
 | `range` | string | no | Git range like 'HEAD~2..HEAD'. Empty = working-tree changes |
-| `root` | string | no | Project root (default: cwd; stdio: workspace-confined) |
+| `root` | string | no | Project root (default cwd) |
 
 ### `kern_verify`
 
@@ -493,7 +512,7 @@ Token-optimised code-review context for changed files: line-scoped changed symbo
 - **Risk level:** medium
 - **Required:** none
 
-Use instead of running build/test/lint by hand: verify a change with the unified engine (build, unit tests, security, architecture, dependency). Defaults to 'build' only; pass types=build,test for tests. fast=changed-scope build+tests; full=complete suite
+Use instead of manual build/test/lint: unified build, tests, security, architecture and dependency verification. Defaults to build only; types=build,test adds tests; fast/full scope changed or complete runs.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -503,9 +522,9 @@ Use instead of running build/test/lint by hand: verify a change with the unified
 | `fast` | boolean | no | Run build + tests scoped to changed packages (fast tier) |
 | `full` | boolean | no | Run the complete test suite (full beats fast) |
 | `license` | boolean | no | Classify module licenses from go.mod/vendor (no network) |
-| `max_output` | integer | no | Output cap in bytes (0 disables) |
+| `max_output` | integer | no | Output cap in bytes (0=off) |
 | `output` | string | no | Command-mode slice: summary|failures|tail:N|lines:A-B|full (default summary) |
-| `root` | string | no | Project root (default: cwd; stdio: workspace-confined) |
+| `root` | string | no | Project root (default cwd) |
 | `secrets` | boolean | no | Scan git history for committed secrets (masked snippets only) |
 | `slice` | string | no | Re-read truncated output (<anchor>:lines:A-B | <anchor>:tail:N) |
 | `timeout` | integer | no | Whole-run deadline in seconds (0 = engine defaults; command mode default 120) |
@@ -525,11 +544,11 @@ Use when unsure which tool fits: describe what you need in natural language; ker
 |---|---|---|---|
 | `agent_id` | string | no | Governed mode: agent identity (omit for raw mode) |
 | `args` | object | no | Structured passthrough params, merged into the routed tool's arguments AFTER classification (explicit values win) — e.g. {"path": "internal/x.go"} for compact_file, {"command": "..."} for exec. Deterministic; no guessing. |
-| `max_output` | integer | no | Output cap in bytes (0 disables) |
-| `no_cache` | boolean | no | Bypass the session dedup/response cache |
+| `max_output` | integer | no | Output cap in bytes (0=off) |
+| `no_cache` | boolean | no | Bypass cache/dedup |
 | `phase` | string | no | Agent phase hint for routing; the advertised tool list is filtered server-wide via KERN_MCP_PHASE. Optional. |
 | `request` | string | no | Natural-language request describing what you need from kern |
-| `root` | string | no | Project root (default: cwd; stdio: workspace-confined) |
+| `root` | string | no | Project root (default cwd) |
 | `scope` | object | no | Governed mode: task scope {paths, denied_paths, services, envs, artifacts} |
 | `slice` | string | no | Re-read truncated output (<anchor>:lines:A-B | <anchor>:tail:N) |
 | `task` | string | no | Governed mode: task ID (with agent_id) |
@@ -542,7 +561,7 @@ Use when unsure which tool fits: describe what you need in natural language; ker
 - **Risk level:** medium
 - **Required:** none
 
-Project documentation: action=search queries the local doc index (n-gram + optional semantic), action=fetch pulls one operator-approved public docs page into the index (KERN_DOC_FETCH_DOMAINS; kern's ONLY network call), action=index pre-indexes the docs tree (semantic=true adds Ollama embeddings).
+Project documentation: action=search queries the local doc index, action=fetch pulls one operator-approved docs page (ONLY network call), action=index pre-indexes the docs tree.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -550,7 +569,7 @@ Project documentation: action=search queries the local doc index (n-gram + optio
 | `k` | integer | no | Max fragments to return (default 5; action=search) |
 | `name` | string | no | Optional index name for the fetched page (action=fetch; default derived from the URL host+path) |
 | `query` | string | no | Natural-language or keyword query (action=search) |
-| `root` | string | no | Project root (default: cwd; stdio: workspace-confined) |
+| `root` | string | no | Project root (default cwd) |
 | `semantic` | boolean | no | Add dense Ollama embeddings (action=fetch/index; requires a local Ollama) |
 | `url` | string | no | https URL of the documentation page to fetch (action=fetch) |
 
@@ -577,7 +596,7 @@ Locally scan text for secrets/PII (API keys, passwords, tokens, URLs, emails).
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `mask_names` | string | no | Optional comma-separated client/project names to mask |
-| `no_cache` | boolean | no | Bypass the session dedup/response cache |
+| `no_cache` | boolean | no | Bypass cache/dedup |
 | `text` | string | no | The raw text to mask |
 
 ### `kern_memory`
@@ -586,7 +605,7 @@ Locally scan text for secrets/PII (API keys, passwords, tokens, URLs, emails).
 - **Risk level:** medium
 - **Required:** none
 
-Project brain memory, one tool for every action: add a lesson, list stored lessons, recall by prompt, ranked recall with decay half-life, remove by list-index or text prefix, or clear the whole store.
+Project memory: action=add/list/recall/ranked/remove/clear lessons, with prompt recall and decay half-life.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -597,7 +616,7 @@ Project brain memory, one tool for every action: add a lesson, list stored lesso
 | `lesson` | string | no | Lesson to remember (action=add) |
 | `limit` | integer | no | Max lessons to return (default 5; action=recall) |
 | `prompt` | string | no | Query to match lessons against (action=recall/ranked) |
-| `root` | string | no | Project root (default: cwd; stdio: workspace-confined) |
+| `root` | string | no | Project root (default cwd) |
 
 ### `kern_optimize`
 
@@ -605,7 +624,7 @@ Project brain memory, one tool for every action: add a lesson, list stored lesso
 - **Risk level:** low
 - **Required:** none
 
-Compress context: action=prompt compresses and masks a raw prompt, action=log strips log noise (errors/warnings/stack traces), action=output compresses an LLM response. Not cacheable: prompt optimization injects project memory and session state.
+Compress context: action=prompt masks/compresses a prompt, action=log strips log noise, action=output compresses an LLM response. Not cacheable (prompt mode uses project memory).
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -637,7 +656,7 @@ Run an intent through the full task pipeline: compile it, select workflow + capa
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `intent` | string | no | The intent/goal to run through the pipeline |
-| `root` | string | no | Project root (default: cwd; stdio: workspace-confined) |
+| `root` | string | no | Project root (default cwd) |
 
 ### `kern_semcache`
 
@@ -665,7 +684,7 @@ Bundled agent-skill catalog: action=catalog lists available runbooks, action=loa
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `action` | string | no | Skill operation |
-| `root` | string | no | Project root (default: cwd; stdio: workspace-confined) |
+| `root` | string | no | Project root (default cwd) |
 | `skill` | string | no | Skill name (action=load; bundled skill or user skill under <root>/.kern/skills) |
 
 ### `kern_stats`

@@ -35,7 +35,7 @@ func ThinAGENTSmd(wired string) string {
 		"After ANY change: verify with `kern_verify` (build + tests + security of the touched packages).",
 		"Fallback rule: when a kern tool errors, fall back for THAT call only (built-in read/grep) and keep kern-first for the rest.",
 		"On opencode, built-in read/glob/grep/bash route to kern via the plugin shadows; GATE commands (writes, installs, network) are blocked — ask the operator (escapes: KERN_BYPASS=1 / KERN_ENFORCE=0, operator-gated).",
-		"Default surface: 11 tools; set KERN_MCP_FULL=1 for all 34 (kern_exec is full-mode and governed).",
+		"Default surface: 11 tools; set KERN_MCP_FULL=1 for all 35 (kern_exec is full-mode and governed).",
 		"Extended rules: `kern setup --agents-md full` opts this repo into the long policy; on-demand help: `kern_buddy`, `kern_meta`, `kern --help`.",
 	}, "\n") + "\n"
 }

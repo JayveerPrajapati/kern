@@ -6,14 +6,14 @@
 > [`internal/mcp/toolpolicy.go`](../internal/mcp/toolpolicy.go).
 > If this guide and those files disagree, those files win.
 
-kern ships a **34-tool** MCP catalog and advertises a **direct 11-tool surface by default**. `KERN_MCP_FULL=1` advertises every tool directly; `kern_meta` routes natural language within that same advertised surface. Direct calls outside the advertised surface are rejected unless `KERN_MCP_ALLOW_UNADVERTISED=1` is set.
+kern ships a **35-tool** MCP catalog and advertises a **direct 11-tool surface by default**. `KERN_MCP_FULL=1` advertises every tool directly; `kern_meta` routes natural language within that same advertised surface. Direct calls outside the advertised surface are rejected unless `KERN_MCP_ALLOW_UNADVERTISED=1` is set.
 
 ## Surface
 
 | Mode | Tools |
 |---|---:|
 | Default | 11 |
-| Full (`KERN_MCP_FULL=1`) | 34 |
+| Full (`KERN_MCP_FULL=1`) | 35 |
 | Router-only (`KERN_MCP_SINGLE_TOOL=1`) | 1 |
 | High-level (`KERN_MCP_HIGH_LEVEL_ONLY=1`) | 6 |
 | Phase filter (`KERN_MCP_PHASE`) | Default/full subset plus `meta` and `cross` tools |
@@ -65,18 +65,19 @@ No security-gated tool is advertised by default. `kern_exec` remains reachable i
 | Tool | Purpose |
 |---|---|
 | `kern_apply` | Use instead of shell file writes: transactional edits — sandboxed compile gate, scoped `go test`, automatic rollback on failure, deterministic receipt. Pass {path, content} NEW COMPLETE files. |
-| `kern_arch` | Architecture overview from call-graph communities: subsystems with hubs/packages, plus coupling warnings ranking the cross-community call bundles that make changes ripple. Large by default — set max_output to bound it. |
+| `kern_arch` | Architecture overview from call-graph communities: subsystems with hubs/packages plus coupling warnings ranking cross-community call bundles. Large; set max_output to bound it. |
 | `kern_ast_search` | AST-level symbol search over the indexed project (all indexed languages — Go extraction richest): patterns like 'func greet', 'type *User*'. |
-| `kern_compact_file` | Compact symbolic summary of a source file (functions, types, line numbers) instead of reading the whole file. tier=full for verbatim, tier=folded for signatures. Use before reading files in large codebases. |
-| `kern_doc` | Project documentation: action=search queries the local doc index (n-gram + optional semantic), action=fetch pulls one operator-approved public docs page into the index (KERN_DOC_FETCH_DOMAINS; kern's ONLY network call), action=index pre-indexes the docs tree (semantic=true adds Ollama embeddings). |
-| `kern_evidence` | Signed-evidence toolkit: verify validates a bundle (tamper-seal, signature, audit-chain replay), explain renders it in plain language, export builds a signed bundle, anchor validates a code claim and issues a tamper-evident SHA-256 certificate. |
-| `kern_exec` | One-off runs instead of raw bash: network-isolated; stdout verbatim, stderr appended under a marker. Code runs in a discarded temp dir; shell commands run in the workdir, writes confined there + build caches (darwin). Credentials denied; fails closed unisolated without KERN_ALLOW_UNISOLATED=1. |
+| `kern_compact_file` | Compact symbolic summary of a source file (functions, types, line numbers) instead of reading it whole. tier=full verbatim, tier=folded signatures. |
+| `kern_doc` | Project documentation: action=search queries the local doc index, action=fetch pulls one operator-approved docs page (ONLY network call), action=index pre-indexes the docs tree. |
+| `kern_edit_symbol` | Symbol-scoped safe edit: replace a symbol's declaration/body by indexed name span, then run transactional compile gate and optional tests via kern_apply. |
+| `kern_evidence` | Signed evidence: verify a bundle (tamper-seal, signature, audit-chain replay), explain it, export a signed bundle, or anchor a code claim into a tamper-evident certificate. |
+| `kern_exec` | One-off isolated runs instead of raw bash: network-isolated; stdout verbatim, stderr marked. Code runs in a discarded temp dir; shell commands in workdir, writes confined (+ build caches on darwin). Fails closed unisolated. |
 | `kern_fetch_raw_anchor` | Fetch raw text segments truncated by kern (anchor markers); pulls full logs/code slices on demand. |
-| `kern_fit_context` | Fit targeted files, symbols or queries into a token budget via tiered AST folding (Full Source -> Signatures -> Summary). Pass at least one of files, symbols or query — with none, the call returns "No matching files or symbols found to fit." |
+| `kern_fit_context` | Fit targeted files, symbols or queries into a token budget via tiered AST folding (source -> signatures -> summary). Needs at least one of files/symbols/query. |
 | `kern_heal` | Self-correction loop: run validation, ask a local Ollama model to fix failing files in a throwaway snapshot, re-validate. Never edits the working tree. |
 | `kern_mask_pii` | Locally scan text for secrets/PII (API keys, passwords, tokens, URLs, emails). |
-| `kern_memory` | Project brain memory, one tool for every action: add a lesson, list stored lessons, recall by prompt, ranked recall with decay half-life, remove by list-index or text prefix, or clear the whole store. |
-| `kern_optimize` | Compress context: action=prompt compresses and masks a raw prompt, action=log strips log noise (errors/warnings/stack traces), action=output compresses an LLM response. Not cacheable: prompt optimization injects project memory and session state. |
+| `kern_memory` | Project memory: action=add/list/recall/ranked/remove/clear lessons, with prompt recall and decay half-life. |
+| `kern_optimize` | Compress context: action=prompt masks/compresses a prompt, action=log strips log noise, action=output compresses an LLM response. Not cacheable (prompt mode uses project memory). |
 | `kern_path` | Shortest call path between two symbols, following in-project call edges in either direction. |
 | `kern_plan` | Use before a refactor: produce an implementation plan for a proposed change — affected files, dependencies, risks, required validation. Deterministic; no LLM. |
 | `kern_plan_context` | Deterministically plan which context to include for a change: classify the task type, score evidence classes by policy, fit the selection to a token budget. Explainable; json=true returns the structured plan. |
@@ -94,7 +95,7 @@ No security-gated tool is advertised by default. `kern_exec` remains reachable i
 |---|---:|---|
 | low | 22 | Read-only or locally contained operations |
 | medium | 8 | Analysis, planning, memory, docs, verification |
-| high | 3 | Orchestration and self-repair |
+| high | 4 | Orchestration and self-repair |
 | critical | 1 | Governed command execution |
 
 ## Principles

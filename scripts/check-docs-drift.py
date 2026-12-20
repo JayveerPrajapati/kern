@@ -51,7 +51,7 @@ def main() -> int:
         "two binaries": "two binaries" in tour,
         "command count": f"{commands} commands" in tour,
         "package count": f"{packages} packages" in tour,
-        "full MCP count": f"34-tool catalog" in tour,
+        "full MCP count": f"35-tool catalog" in tour,
         "default MCP count": "direct eleven-tool surface" in tour,
         "README full MCP count": f"{len(tools)} in full mode" in readme,
         "tool catalog count": f"{len(tools)} tools" in tool_catalog,
@@ -59,8 +59,8 @@ def main() -> int:
     for name, ok in expected.items():
         if not ok:
             fail(f"{name} claim is stale or missing")
-    if len(tools) != 34 or len(default_tools) != 11:
-        fail(f"live MCP surface is {len(default_tools)}/{len(tools)}, expected 11/34")
+    if len(tools) != 35 or len(default_tools) != 11:
+        fail(f"live MCP surface is {len(default_tools)}/{len(tools)}, expected 11/35")
 
     if len(readme.encode("utf-8")) > 12_000:
         fail("README.md is no longer the short user-facing entry point (limit: 12,000 bytes)")

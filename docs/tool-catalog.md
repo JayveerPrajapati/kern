@@ -3,43 +3,44 @@
      The catalog:doc gate (G36) fails when this file is stale or a tool is missing. -->
 # MCP Tool Catalog
 
-Every model-facing tool the kern MCP server registers (`kern_*`). 34 tools.
+Every model-facing tool the kern MCP server registers (`kern_*`). 35 tools.
 
 | Tool | Phase | Risk | Description |
 |---|---|---|---|
 | `kern_apply` | edit | high | Use instead of shell file writes: transactional edits — sandboxed compile gate, scoped `go test`, automatic rollback on failure, deterministic receipt. Pass {path, content} NEW COMPLETE files. |
-| `kern_arch` | explore | low | Architecture overview from call-graph communities: subsystems with hubs/packages, plus coupling warnings ranking the cross-community call bundles that make changes ripple. Large by default — set max_output to bound it. |
+| `kern_arch` | explore | low | Architecture overview from call-graph communities: subsystems with hubs/packages plus coupling warnings ranking cross-community call bundles. Large; set max_output to bound it. |
 | `kern_ast_search` | explore | low | AST-level symbol search over the indexed project (all indexed languages — Go extraction richest): patterns like 'func greet', 'type *User*'. |
-| `kern_buddy` | explore | low | Session-start onboarding digest — the project's conventions, layout, entry points, gotchas and prior project memory distilled from the index, docs and history. Use instead of exploring with glob/ls/read. |
-| `kern_compact_file` | explore | low | Compact symbolic summary of a source file (functions, types, line numbers) instead of reading the whole file. tier=full for verbatim, tier=folded for signatures. Use before reading files in large codebases. |
+| `kern_buddy` | explore | low | Session-start onboarding digest: conventions, layout, entry points, gotchas and project memory distilled from the index, docs and history. Use instead of glob/ls/read. |
+| `kern_compact_file` | explore | low | Compact symbolic summary of a source file (functions, types, line numbers) instead of reading it whole. tier=full verbatim, tier=folded signatures. |
 | `kern_context` | explore | low | Return the minimal relevant source slice for a symbol: definition source, callers, and what it calls. |
-| `kern_doc` | cross | medium | Project documentation: action=search queries the local doc index (n-gram + optional semantic), action=fetch pulls one operator-approved public docs page into the index (KERN_DOC_FETCH_DOMAINS; kern's ONLY network call), action=index pre-indexes the docs tree (semantic=true adds Ollama embeddings). |
-| `kern_evidence` | verify | medium | Signed-evidence toolkit: verify validates a bundle (tamper-seal, signature, audit-chain replay), explain renders it in plain language, export builds a signed bundle, anchor validates a code claim and issues a tamper-evident SHA-256 certificate. |
-| `kern_exec` | edit | critical | One-off runs instead of raw bash: network-isolated; stdout verbatim, stderr appended under a marker. Code runs in a discarded temp dir; shell commands run in the workdir, writes confined there + build caches (darwin). Credentials denied; fails closed unisolated without KERN_ALLOW_UNISOLATED=1. |
-| `kern_explore` | explore | low | Use instead of reading a whole file: one-call symbol exploration. Default is concise (definition + caller/callee/blast counts + risk); mode=balanced adds top callers/callees/affected files; mode=evidence returns source, callers, callees, and blast radius. |
+| `kern_doc` | cross | medium | Project documentation: action=search queries the local doc index, action=fetch pulls one operator-approved docs page (ONLY network call), action=index pre-indexes the docs tree. |
+| `kern_edit_symbol` | edit | high | Symbol-scoped safe edit: replace a symbol's declaration/body by indexed name span, then run transactional compile gate and optional tests via kern_apply. |
+| `kern_evidence` | verify | medium | Signed evidence: verify a bundle (tamper-seal, signature, audit-chain replay), explain it, export a signed bundle, or anchor a code claim into a tamper-evident certificate. |
+| `kern_exec` | edit | critical | One-off isolated runs instead of raw bash: network-isolated; stdout verbatim, stderr marked. Code runs in a discarded temp dir; shell commands in workdir, writes confined (+ build caches on darwin). Fails closed unisolated. |
+| `kern_explore` | explore | low | Use instead of reading a whole file: one-call symbol exploration. Concise (default): definition, caller/callee/blast counts, risk; balanced adds top callers/callees/files; evidence adds source and full radius. |
 | `kern_fetch_raw_anchor` | cross | low | Fetch raw text segments truncated by kern (anchor markers); pulls full logs/code slices on demand. |
-| `kern_fit_context` | plan | low | Fit targeted files, symbols or queries into a token budget via tiered AST folding (Full Source -> Signatures -> Summary). Pass at least one of files, symbols or query — with none, the call returns "No matching files or symbols found to fit." |
-| `kern_graph` | explore | low | One-call graph context: a symbol's call-graph neighbourhood — callers first, then callees, every edge tagged with its provenance tier; use format=one-line for the compact single-line adjacency. |
+| `kern_fit_context` | plan | low | Fit targeted files, symbols or queries into a token budget via tiered AST folding (source -> signatures -> summary). Needs at least one of files/symbols/query. |
+| `kern_graph` | explore | low | One-call call-graph neighbourhood: callers then callees, each edge tagged with provenance tier; format=one-line gives compact adjacency. |
 | `kern_heal` | edit | high | Self-correction loop: run validation, ask a local Ollama model to fix failing files in a throwaway snapshot, re-validate. Never edits the working tree. |
-| `kern_impact` | plan | medium | Use BEFORE editing: impact/blast radius of changing a symbol — affected symbols/files/services/tests, deterministic risk. Types aggregate their methods and constructors, never a false all-clear. Read-only; risk=true = governance risk. |
+| `kern_impact` | plan | medium | Use BEFORE editing: blast radius of changing a symbol — affected symbols/files/services/tests and deterministic risk. Types aggregate methods/constructors, never a false all-clear. risk=true returns governance risk. |
 | `kern_mask_pii` | cross | low | Locally scan text for secrets/PII (API keys, passwords, tokens, URLs, emails). |
-| `kern_memory` | cross | medium | Project brain memory, one tool for every action: add a lesson, list stored lessons, recall by prompt, ranked recall with decay half-life, remove by list-index or text prefix, or clear the whole store. |
+| `kern_memory` | cross | medium | Project memory: action=add/list/recall/ranked/remove/clear lessons, with prompt recall and decay half-life. |
 | `kern_meta` | meta | medium | Use when unsure which tool fits: describe what you need in natural language; kern classifies and runs the right tool(s). Full catalog reachable through this router. |
-| `kern_optimize` | cross | low | Compress context: action=prompt compresses and masks a raw prompt, action=log strips log noise (errors/warnings/stack traces), action=output compresses an LLM response. Not cacheable: prompt optimization injects project memory and session state. |
+| `kern_optimize` | cross | low | Compress context: action=prompt masks/compresses a prompt, action=log strips log noise, action=output compresses an LLM response. Not cacheable (prompt mode uses project memory). |
 | `kern_path` | explore | low | Shortest call path between two symbols, following in-project call edges in either direction. |
 | `kern_plan` | plan | medium | Use before a refactor: produce an implementation plan for a proposed change — affected files, dependencies, risks, required validation. Deterministic; no LLM. |
 | `kern_plan_context` | plan | low | Deterministically plan which context to include for a change: classify the task type, score evidence classes by policy, fit the selection to a token budget. Explainable; json=true returns the structured plan. |
 | `kern_probe` | explore | low | Micro-context router: extract symbols from a task (bug report, error text) and return a budget-capped bundle of definitions, callers, callees and tests. |
 | `kern_project_map` | explore | low | Return a compressed map of a whole project: every source file with its symbols and line counts. |
 | `kern_research` | explore | low | Read-only multi-symbol research: deterministically rank task keywords, combine definitions, callers, callees, tests, impact and affected files, then fit one compact evidence bundle. No execution, writes, or network. |
-| `kern_review` | verify | low | Token-optimised code-review context for changed files: line-scoped changed symbols with callers, blast radius, risk and test gaps. Scope: a git range (default: working-tree changes) or an explicit file list. |
+| `kern_review` | verify | low | Token-optimised review context for changed files: changed symbols with callers, blast radius, risk and test gaps. Scope: git range (default working tree) or explicit files. |
 | `kern_run` | cross | high | Run an intent through the full task pipeline: compile it, select workflow + capabilities + agents, create the Task, run the policy preflight, return the result (task, workflow, risk/approval, caps, tools, agents, next steps). |
-| `kern_search` | explore | low | Use instead of grep/find: ranked free-text symbol search — symbols matching a query by name or file, best first; camelCase/plural/accent forgiving. semantic=true re-ranks via Ollama. |
+| `kern_search` | explore | low | Use instead of grep/find: ranked free-text symbol search by name/file, best first. semantic=true re-ranks via Ollama. |
 | `kern_semcache` | cross | medium | Inspect/manage the semantic cache serving similar prior queries: stats (default), list, clear, or similarity. |
 | `kern_skill` | cross | low | Bundled agent-skill catalog: action=catalog lists available runbooks, action=load returns one skill body (bundled first, then <root>/.kern/skills). |
 | `kern_stats` | cross | low | Return before/after token savings and cost estimates from kern optimizations, optionally filtered. |
 | `kern_swap` | plan | low | Swap fenced code blocks tagged lang:path to per-file symbolic signatures to fit a token budget, or expand them back |
-| `kern_verify` | verify | medium | Use instead of running build/test/lint by hand: verify a change with the unified engine (build, unit tests, security, architecture, dependency). Defaults to 'build' only; pass types=build,test for tests. fast=changed-scope build+tests; full=complete suite |
+| `kern_verify` | verify | medium | Use instead of manual build/test/lint: unified build, tests, security, architecture and dependency verification. Defaults to build only; types=build,test adds tests; fast/full scope changed or complete runs. |
 | `kern_why` | explore | low | Rationale and doc-reference report for a symbol: doc comment, who depends on it and why, in/out edge counts. |
 
 ## `kern_apply`
@@ -53,7 +54,7 @@ Every model-facing tool the kern MCP server registers (`kern_*`). 34 tools.
 
 - Phase: `explore`
 - Risk: `low`
-- Description: Architecture overview from call-graph communities: subsystems with hubs/packages, plus coupling warnings ranking the cross-community call bundles that make changes ripple. Large by default — set max_output to bound it.
+- Description: Architecture overview from call-graph communities: subsystems with hubs/packages plus coupling warnings ranking cross-community call bundles. Large; set max_output to bound it.
 - Input parameters: `max_output`, `no_cache`, `root`, `slice`
 
 ## `kern_ast_search`
@@ -67,14 +68,14 @@ Every model-facing tool the kern MCP server registers (`kern_*`). 34 tools.
 
 - Phase: `explore`
 - Risk: `low`
-- Description: Session-start onboarding digest — the project's conventions, layout, entry points, gotchas and prior project memory distilled from the index, docs and history. Use instead of exploring with glob/ls/read.
-- Input parameters: `max_output`, `no_memory`, `root`, `slice`
+- Description: Session-start onboarding digest: conventions, layout, entry points, gotchas and project memory distilled from the index, docs and history. Use instead of glob/ls/read.
+- Input parameters: `max_output`, `no_memory`, `root`, `slice`, `task`
 
 ## `kern_compact_file`
 
 - Phase: `explore`
 - Risk: `low`
-- Description: Compact symbolic summary of a source file (functions, types, line numbers) instead of reading the whole file. tier=full for verbatim, tier=folded for signatures. Use before reading files in large codebases.
+- Description: Compact symbolic summary of a source file (functions, types, line numbers) instead of reading it whole. tier=full verbatim, tier=folded signatures.
 - Input parameters: `etag`, `max_output`, `no_cache`, `path`, `root`, `slice`, `tier`
 
 ## `kern_context`
@@ -88,29 +89,36 @@ Every model-facing tool the kern MCP server registers (`kern_*`). 34 tools.
 
 - Phase: `cross`
 - Risk: `medium`
-- Description: Project documentation: action=search queries the local doc index (n-gram + optional semantic), action=fetch pulls one operator-approved public docs page into the index (KERN_DOC_FETCH_DOMAINS; kern's ONLY network call), action=index pre-indexes the docs tree (semantic=true adds Ollama embeddings).
+- Description: Project documentation: action=search queries the local doc index, action=fetch pulls one operator-approved docs page (ONLY network call), action=index pre-indexes the docs tree.
 - Input parameters: `action`, `k`, `name`, `query`, `root`, `semantic`, `url`
+
+## `kern_edit_symbol`
+
+- Phase: `edit`
+- Risk: `high`
+- Description: Symbol-scoped safe edit: replace a symbol's declaration/body by indexed name span, then run transactional compile gate and optional tests via kern_apply.
+- Input parameters: `dry_run`, `replacement`, `root`, `symbol`, `test`
 
 ## `kern_evidence`
 
 - Phase: `verify`
 - Risk: `medium`
-- Description: Signed-evidence toolkit: verify validates a bundle (tamper-seal, signature, audit-chain replay), explain renders it in plain language, export builds a signed bundle, anchor validates a code claim and issues a tamper-evident SHA-256 certificate.
+- Description: Signed evidence: verify a bundle (tamper-seal, signature, audit-chain replay), explain it, export a signed bundle, or anchor a code claim into a tamper-evident certificate.
 - Input parameters: `action`, `claim`, `expect_fingerprint`, `file`, `line`, `root`, `symbol`, `task_id`, `url`
 
 ## `kern_exec`
 
 - Phase: `edit`
 - Risk: `critical`
-- Description: One-off runs instead of raw bash: network-isolated; stdout verbatim, stderr appended under a marker. Code runs in a discarded temp dir; shell commands run in the workdir, writes confined there + build caches (darwin). Credentials denied; fails closed unisolated without KERN_ALLOW_UNISOLATED=1.
+- Description: One-off isolated runs instead of raw bash: network-isolated; stdout verbatim, stderr marked. Code runs in a discarded temp dir; shell commands in workdir, writes confined (+ build caches on darwin). Fails closed unisolated.
 - Input parameters: `anchor`, `code`, `egress`, `lang`, `list`, `max`, `no_isolate`, `output`, `stdin`, `timeout`
 
 ## `kern_explore`
 
 - Phase: `explore`
 - Risk: `low`
-- Description: Use instead of reading a whole file: one-call symbol exploration. Default is concise (definition + caller/callee/blast counts + risk); mode=balanced adds top callers/callees/affected files; mode=evidence returns source, callers, callees, and blast radius.
-- Input parameters: `agent_id`, `agent_token`, `depth`, `end_line`, `etag`, `explain`, `max`, `max_output`, `max_tokens`, `min_confidence`, `mode`, `no_cache`, `root`, `scope`, `slice`, `start_line`, `symbol`, `task`, `with_freshness`
+- Description: Use instead of reading a whole file: one-call symbol exploration. Concise (default): definition, caller/callee/blast counts, risk; balanced adds top callers/callees/files; evidence adds source and full radius.
+- Input parameters: `agent_id`, `agent_token`, `depth`, `end_line`, `etag`, `explain`, `lsp`, `max`, `max_output`, `max_tokens`, `min_confidence`, `mode`, `no_cache`, `root`, `scope`, `slice`, `start_line`, `symbol`, `task`, `with_freshness`
 
 ## `kern_fetch_raw_anchor`
 
@@ -123,14 +131,14 @@ Every model-facing tool the kern MCP server registers (`kern_*`). 34 tools.
 
 - Phase: `plan`
 - Risk: `low`
-- Description: Fit targeted files, symbols or queries into a token budget via tiered AST folding (Full Source -> Signatures -> Summary). Pass at least one of files, symbols or query — with none, the call returns "No matching files or symbols found to fit."
+- Description: Fit targeted files, symbols or queries into a token budget via tiered AST folding (source -> signatures -> summary). Needs at least one of files/symbols/query.
 - Input parameters: `files`, `format`, `max_tokens`, `query`, `root`, `symbols`
 
 ## `kern_graph`
 
 - Phase: `explore`
 - Risk: `low`
-- Description: One-call graph context: a symbol's call-graph neighbourhood — callers first, then callees, every edge tagged with its provenance tier; use format=one-line for the compact single-line adjacency.
+- Description: One-call call-graph neighbourhood: callers then callees, each edge tagged with provenance tier; format=one-line gives compact adjacency.
 - Input parameters: `agent_id`, `agent_token`, `entities`, `etag`, `format`, `max_tokens`, `min_confidence`, `no_cache`, `root`, `scope`, `symbol`, `task`, `with_freshness`
 
 ## `kern_heal`
@@ -144,7 +152,7 @@ Every model-facing tool the kern MCP server registers (`kern_*`). 34 tools.
 
 - Phase: `plan`
 - Risk: `medium`
-- Description: Use BEFORE editing: impact/blast radius of changing a symbol — affected symbols/files/services/tests, deterministic risk. Types aggregate their methods and constructors, never a false all-clear. Read-only; risk=true = governance risk.
+- Description: Use BEFORE editing: blast radius of changing a symbol — affected symbols/files/services/tests and deterministic risk. Types aggregate methods/constructors, never a false all-clear. risk=true returns governance risk.
 - Input parameters: `change`, `kind`, `max_output`, `new_target`, `persist_task`, `risk`, `root`, `slice`
 
 ## `kern_mask_pii`
@@ -158,7 +166,7 @@ Every model-facing tool the kern MCP server registers (`kern_*`). 34 tools.
 
 - Phase: `cross`
 - Risk: `medium`
-- Description: Project brain memory, one tool for every action: add a lesson, list stored lessons, recall by prompt, ranked recall with decay half-life, remove by list-index or text prefix, or clear the whole store.
+- Description: Project memory: action=add/list/recall/ranked/remove/clear lessons, with prompt recall and decay half-life.
 - Input parameters: `action`, `half_life_days`, `id`, `k`, `lesson`, `limit`, `prompt`, `root`
 
 ## `kern_meta`
@@ -172,7 +180,7 @@ Every model-facing tool the kern MCP server registers (`kern_*`). 34 tools.
 
 - Phase: `cross`
 - Risk: `low`
-- Description: Compress context: action=prompt compresses and masks a raw prompt, action=log strips log noise (errors/warnings/stack traces), action=output compresses an LLM response. Not cacheable: prompt optimization injects project memory and session state.
+- Description: Compress context: action=prompt masks/compresses a prompt, action=log strips log noise, action=output compresses an LLM response. Not cacheable (prompt mode uses project memory).
 - Input parameters: `action`, `attached_log`, `cache`, `context_after`, `context_before`, `few_shot`, `log`, `mask`, `mask_names`, `model`, `profile`, `prompt`, `root`, `session`, `structured_markers`, `text`
 
 ## `kern_path`
@@ -221,7 +229,7 @@ Every model-facing tool the kern MCP server registers (`kern_*`). 34 tools.
 
 - Phase: `verify`
 - Risk: `low`
-- Description: Token-optimised code-review context for changed files: line-scoped changed symbols with callers, blast radius, risk and test gaps. Scope: a git range (default: working-tree changes) or an explicit file list.
+- Description: Token-optimised review context for changed files: changed symbols with callers, blast radius, risk and test gaps. Scope: git range (default working tree) or explicit files.
 - Input parameters: `file`, `lens`, `max_tokens`, `profile`, `range`, `root`
 
 ## `kern_run`
@@ -235,7 +243,7 @@ Every model-facing tool the kern MCP server registers (`kern_*`). 34 tools.
 
 - Phase: `explore`
 - Risk: `low`
-- Description: Use instead of grep/find: ranked free-text symbol search — symbols matching a query by name or file, best first; camelCase/plural/accent forgiving. semantic=true re-ranks via Ollama.
+- Description: Use instead of grep/find: ranked free-text symbol search by name/file, best first. semantic=true re-ranks via Ollama.
 - Input parameters: `etag`, `limit`, `max_output`, `no_cache`, `query`, `root`, `semantic`, `slice`
 
 ## `kern_semcache`
@@ -270,7 +278,7 @@ Every model-facing tool the kern MCP server registers (`kern_*`). 34 tools.
 
 - Phase: `verify`
 - Risk: `medium`
-- Description: Use instead of running build/test/lint by hand: verify a change with the unified engine (build, unit tests, security, architecture, dependency). Defaults to 'build' only; pass types=build,test for tests. fast=changed-scope build+tests; full=complete suite
+- Description: Use instead of manual build/test/lint: unified build, tests, security, architecture and dependency verification. Defaults to build only; types=build,test adds tests; fast/full scope changed or complete runs.
 - Input parameters: `anchor`, `command`, `cve`, `fast`, `full`, `license`, `max_output`, `output`, `root`, `secrets`, `slice`, `timeout`, `types`
 
 ## `kern_why`

@@ -20,22 +20,22 @@ re-reading files. All tools run locally; the only network call in kern is the ex
 The server practices progressive disclosure at the advertisement layer:
 
 - **Default (no env):** the direct eleven-tool surface — `kern_buddy`, `kern_search`, `kern_explore`, `kern_context`, `kern_probe`, `kern_research`, `kern_impact`, `kern_graph`, `kern_review`, `kern_verify`, and `kern_meta`. This is what `kern setup`'s `.mcp.json` wires and a plain handshake's view.
-- **`KERN_MCP_FULL=1`:** the full 34-tool catalog, returned by `tools/list` in a single unfiltered response (no `nextCursor`/`_meta` pagination). The retain/cursor mechanism pages tool *output* (retained `slice=` reads), not `tools/list` itself.
+- **`KERN_MCP_FULL=1`:** the full 35-tool catalog, returned by `tools/list` in a single unfiltered response (no `nextCursor`/`_meta` pagination). The retain/cursor mechanism pages tool *output* (retained `slice=` reads), not `tools/list` itself.
 
-Direct `tools/call` requests are limited to the advertised surface: an unadvertised tool is rejected as `unknown tool` unless `KERN_MCP_ALLOW_UNADVERTISED=1` is set. `kern_meta` routes within that same advertised surface; `KERN_MCP_FULL=1` expands it to the full 34-tool catalog. Use `KERN_TOOLS` when you need a real execution allowlist for every advertised tool.
+Direct `tools/call` requests are limited to the advertised surface: an unadvertised tool is rejected as `unknown tool` unless `KERN_MCP_ALLOW_UNADVERTISED=1` is set. `kern_meta` routes within that same advertised surface; `KERN_MCP_FULL=1` expands it to the full 35-tool catalog. Use `KERN_TOOLS` when you need a real execution allowlist for every advertised tool.
 
 ## Document index
 
 | Document | Contents |
 |---|---|
-| [`tool-contracts.md`](tool-contracts.md) | Authoritative catalog of all 34 MCP tools: name, phase, risk, parameters, and JSON-RPC examples. |
+| [`tool-contracts.md`](tool-contracts.md) | Authoritative catalog of all 35 MCP tools: name, phase, risk, parameters, and JSON-RPC examples. |
 | [`protocol.md`](protocol.md) | Wire protocol: transports (stdio / HTTP), JSON-RPC methods, governance gates, shutdown behavior. |
 | [`versioning.md`](versioning.md) | Versioning policy: supported MCP protocol versions, catalog stability, client negotiation. |
 
 ## Catalog at a glance
 
-- **34 tools** across six phases: explore, plan, edit, verify, meta, cross.
-- **Risk levels** on every tool: low (21), medium (8), high (3), critical (1).
+- **35 tools** across six phases: explore, plan, edit, verify, meta, cross.
+- **Risk levels** on every tool: low (22), medium (8), high (4), critical (1).
 - Every tool is tagged with its agent **phase**; phase-aware servers advertise only the
   relevant shortlist plus the always-on meta/cross tools.
 

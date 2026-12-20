@@ -15,8 +15,9 @@ known limitations, and how to report vulnerabilities.
   secrets or credentials in the report body.
 - **Responsible disclosure:** please do not open public issues for security
   vulnerabilities. We follow a coordinated disclosure process:
+  - Acknowledgement within **2 business days**.
   - Initial triage / severity assessment within **5 business days**.
-  - Fix or mitigation plan within **14 days** of confirmation.
+  - Fix or mitigation plan within **14 days** of confirmation (critical issues prioritized faster).
   - Coordinated disclosure after a fix is released; private advisories are
     credited unless the reporter requests anonymity.
 
@@ -76,12 +77,12 @@ known limitations, and how to report vulnerabilities.
   `Authorization: Bearer <token>` on `POST /mcp` (constant-time compare,
   `internal/mcp/http_auth.go`; `/health` stays open). This is deliberately
   separate from `KERN_AUTH_TOKEN` (the web-console / enterprise serve mode).
-- **Releases are GPG-signed when configured** — distributions ship with
-  `SHA256SUMS` checksums; when the maintainer has configured GPG keys the
-  checksums and every binary are additionally signed (`SHA256SUMS.sig`,
-  per-asset `.sig`, public key `SHA256SUMS.asc`). Signing is optional, so
-  always verify downloads against the published sums, and check signatures
-  when present (see `docs/security/signed-releases.md`).
+- **Releases include SHA-256 checksums, SBOMs, SLSA provenance, and keyless Cosign signatures** —
+  distributions ship with `SHA256SUMS`, per-archive SPDX SBOMs (`*.spdx.json`),
+  GitHub Artifact Attestations (`gh attestation verify`), and keyless Sigstore
+  Cosign bundles (`*.sigstore.json`). When the maintainer has also configured
+  GPG keys, `SHA256SUMS.sig`, per-asset `.sig`, and `SHA256SUMS.asc` are
+  attached as an additional fallback (see `docs/security/signed-releases.md`).
 - **Exec tools are gated by `KERN_ALLOW_EXEC`** — host command execution is
   disabled by default. Enabling it grants the agent shell access; only enable
   it in environments you trust.

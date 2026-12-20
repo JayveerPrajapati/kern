@@ -63,7 +63,7 @@ jobs:
             echo "::warning::kern verify reported findings (see report above)"
 
   # The packages the install work touches, WITHOUT -short, on macOS and
-  # Windows. Non-blocking: it exists to surface portability gaps.
+  # Windows. Blocking: a tier-1 OS regression opens a nightly failure issue.
   cross-os-full:
     name: full tests (${{ matrix.os }})
     strategy:
@@ -71,13 +71,29 @@ jobs:
       matrix:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    continue-on-error: true
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: ./.github/actions/go-env
-      - name: Test install-related packages (no -short)
+      - name: Test full suite (no -short)
         shell: bash
-        run: go test -timeout 40m ./internal/setup/ ./internal/index/ ./internal/project/ ./internal/doctor/ ./internal/gitblocks/ ./cmd/kern/
+        run: go test -count=1 -timeout 60m ./...
+
+  # Continuous fuzzing of security- and framing-critical parsers:
+  # path confinement, MCP stdio framing, and log/prompt compression.
+  fuzz:
+    name: Fuzzing (security + framing)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: ./.github/actions/go-env
+      - name: Fuzz WithinRoot
+        run: go test -fuzz=FuzzWithinRoot -fuzztime=30s ./internal/fsutil
+      - name: Fuzz ReadLineLimit
+        run: go test -fuzz=FuzzReadLineLimit -fuzztime=30s ./internal/mcp
+      - name: Fuzz CompressLog
+        run: go test -fuzz=FuzzCompressLog -fuzztime=30s ./internal/compress
+      - name: Fuzz CompressPrompt
+        run: go test -fuzz=FuzzCompressPrompt -fuzztime=30s ./internal/compress
 
   # Windows installer + native `kern update` leg smoke against the LIVE release.
   # install.ps1 and the PowerShell fetch -> temp-file -> pwsh -File chain in
@@ -195,11 +211,10 @@ jobs:
           if-no-files-found: error
 
   # A red nightly nobody sees is not a nightly: open an issue when a blocking
-  # job fails on the schedule. (debt-report is informational and cross-os-full
-  # is non-blocking, so neither is listed.)
+  # job fails on the schedule. (debt-report is informational.)
   notify:
     name: open issue on failure
-    needs: [full-race, full-suite, windows-update-smoke, e2e-load]
+    needs: [full-race, full-suite, cross-os-full, fuzz, windows-update-smoke, e2e-load]
     if: ${{ failure() && github.event_name == 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

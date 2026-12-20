@@ -30,7 +30,7 @@ Call the obvious direct tool first:
 - `kern_verify` — run build/test/security verification.
 - `kern_meta` — optional router when the right direct tool is unclear.
 
-Set `KERN_MCP_FULL=1` for all 34 individual `kern_*` tools;
+Set `KERN_MCP_FULL=1` for all 35 individual `kern_*` tools;
 `KERN_MCP_PHASE=explore|plan|edit|verify` selects phase subsets, and
 `KERN_MCP_SINGLE_TOOL=1` collapses to `kern_meta`.
 
@@ -295,9 +295,9 @@ When you need to… (the underused tools, ranked from real usage stats — call 
 
 ## Full capability catalog
 
-`kern` ships 34 `kern_*` MCP tools across many domains. Eleven are advertised
+`kern` ships 35 `kern_*` MCP tools across many domains. Eleven are advertised
 by default (toolpolicy.go defaultTools — the same list as in the direct-tool
-section above). Set `KERN_MCP_FULL=1` to advertise all 34 directly. `kern_meta`
+section above). Set `KERN_MCP_FULL=1` to advertise all 35 directly. `kern_meta`
 still reaches them internally through the existing governance gates.
 
 ## Additional capabilities

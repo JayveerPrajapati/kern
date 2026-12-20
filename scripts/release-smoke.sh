@@ -8,7 +8,7 @@
 #      report the expected stamp.
 #   4. A live MCP stdio handshake: initialize + tools/list. The default
 #      surface must expose the 11-tool advertised set; KERN_MCP_FULL=1
-#      must expose the complete 34-tool catalog.
+#      must expose the complete 35-tool catalog.
 #   5. The shipped binary indexes a real repo (`kern index .`) and serves
 #      a search query with results.
 #   6. `kern doctor` runs against that repo with zero [fail] findings
@@ -77,6 +77,14 @@ KVER=$("$K" version 2>&1) || fail "kern version failed: $KVER"
 echo "    $KVER"
 "$K" --version >/dev/null 2>&1 || fail "kern --version failed"
 "$KM" version >/dev/null 2>&1 || fail "kern-mcp version failed"
+if [ -x "$SMOKE/bin/kern-accel" ]; then
+  AVER=$("$SMOKE/bin/kern-accel" --version 2>&1) || fail "kern-accel --version failed: $AVER"
+  echo "    $AVER (bundled sidecar)"
+  if [ -n "$VERSION" ]; then
+    EXPECT_AVER=${VERSION#v}
+    case "$AVER" in *"$EXPECT_AVER"*) ;; *) fail "kern-accel version mismatch: expected $EXPECT_AVER in: $AVER" ;; esac
+  fi
+fi
 if [ -n "$VERSION" ]; then
   case "$KVER" in *"$VERSION"*) ;; *) fail "version stamp mismatch: expected $VERSION in: $KVER" ;; esac
 fi
@@ -113,7 +121,7 @@ handshake "KERN_MCP_FULL=1" "$SMOKE/full.json" || fail "full-surface handshake f
 default_n=$(tool_names "$SMOKE/default.json" | grep -c .)
 full_n=$(tool_names "$SMOKE/full.json" | grep -c .)
 [ "$default_n" -eq 11 ] || fail "default MCP surface is $default_n tools, expected 11"
-[ "$full_n" -eq 34 ] || fail "full MCP surface (KERN_MCP_FULL=1) is $full_n tools, expected 34"
+[ "$full_n" -eq 35 ] || fail "full MCP surface (KERN_MCP_FULL=1) is $full_n tools, expected 35"
 tool_names "$SMOKE/default.json" | grep -qx "kern_graph" || fail "kern_graph missing from the default surface"
 if tool_names "$SMOKE/default.json" | grep -qx "kern_arch"; then
   fail "kern_arch must not be advertised on the default surface"
