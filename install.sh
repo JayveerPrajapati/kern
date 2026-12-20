@@ -365,9 +365,12 @@ gatekeeper_prepare() {
   [ "$1" = "darwin" ] || return 0
   command -v codesign >/dev/null 2>&1 || { warn "codesign not found — skipping re-sign"; return 0; }
   codesign --force --sign - "$PREFIX/kern" "$PREFIX/kern-mcp" 2>/dev/null || true
+  [ -f "$PREFIX/kern-accel" ] && codesign --force --sign - "$PREFIX/kern-accel" 2>/dev/null || true
   if command -v xattr >/dev/null 2>&1; then
     xattr -dr com.apple.quarantine "$PREFIX/kern" "$PREFIX/kern-mcp" 2>/dev/null || true
     xattr -dr com.apple.provenance "$PREFIX/kern" "$PREFIX/kern-mcp" 2>/dev/null || true
+    [ -f "$PREFIX/kern-accel" ] && xattr -dr com.apple.quarantine "$PREFIX/kern-accel" 2>/dev/null || true
+    [ -f "$PREFIX/kern-accel" ] && xattr -dr com.apple.provenance "$PREFIX/kern-accel" 2>/dev/null || true
   fi
 }
 
@@ -746,7 +749,13 @@ install_release() {
   cp "$src/kern${exe}" "$PREFIX/kern${exe}" || die "copying kern to $PREFIX failed"
   cp "$src/kern-mcp${exe}" "$PREFIX/kern-mcp${exe}" || die "copying kern-mcp to $PREFIX failed"
   chmod +x "$PREFIX/kern${exe}" "$PREFIX/kern-mcp${exe}"
-  step "Installed kern kern-mcp to $PREFIX"
+  if [ -f "$src/kern-accel${exe}" ]; then
+    cp "$src/kern-accel${exe}" "$PREFIX/kern-accel${exe}" || die "copying kern-accel to $PREFIX failed"
+    chmod +x "$PREFIX/kern-accel${exe}"
+    step "Installed kern, kern-mcp, kern-accel to $PREFIX"
+  else
+    step "Installed kern kern-mcp to $PREFIX"
+  fi
 
   post_install_verify "$os"
 
@@ -756,7 +765,7 @@ install_release() {
 
 restore_backup() {
   [ -n "${backup_dir:-}" ] || return 0
-  for b in kern kern-mcp; do
+  for b in kern kern-mcp kern-accel; do
     [ -f "$backup_dir/$b${exe}" ] && cp "$backup_dir/$b${exe}" "$PREFIX/$b${exe}" && chmod +x "$PREFIX/$b${exe}"
   done
 }

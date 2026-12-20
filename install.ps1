@@ -1,4 +1,4 @@
-# install.ps1 — kern installer for Windows (PowerShell).
+# install.ps1 - kern installer for Windows (PowerShell).
 #
 #   powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/JayveerPrajapati/kern/main/install.ps1 | iex"
 #
@@ -15,7 +15,7 @@
 #     zip instead (also the automatic fallback when no -full asset exists).
 #   * Adds the install dir to the user PATH (persisted via User environment).
 #   * Verifies `kern.exe version` and performs an MCP JSON-RPC initialize handshake.
-#   * Wiring is opt-in (`-Wire`, or $env:KERN_AUTO_WIRE="1" —
+#   * Wiring is opt-in (`-Wire`, or $env:KERN_AUTO_WIRE="1" -
 #     `kern setup --global-only --global-rules`):
 #     user-level MCP + hooks + rules for every agent, NO file written in any
 #     repo. A repo initializes itself when an agent first works in it.
@@ -28,7 +28,7 @@
 #     -PrefixOnly (or KERN_UNINSTALL_PREFIX_ONLY=1) keeps it to binaries +
 #     PATH (CI/scratch installs).
 #   * upgrade re-runs the install path; a running kern.exe/kern-mcp.exe
-#     is moved aside (unique .old name) before the copy — Windows cannot
+#     is moved aside (unique .old name) before the copy - Windows cannot
 #     overwrite a running binary, but it can rename it. If the copy fails,
 #     the aside is restored so the previous binary stays in place.
 #
@@ -153,15 +153,15 @@ function Verify-Kern {
 function Install-Go {
     param([string]$Tag)
     # F7b (Windows port of the install.sh fix): build from the RESOLVED
-    # release tag, never a bare @latest — a dev-HEAD build must not silently
+    # release tag, never a bare @latest - a dev-HEAD build must not silently
     # replace a release. If the tag cannot be honored, refuse loudly.
     if (-not $Tag) {
-        Write-Host "kern: cannot fall back to 'go install' without a resolved release tag — refusing to install an arbitrary @latest build" -ForegroundColor Red
+        Write-Host "kern: cannot fall back to 'go install' without a resolved release tag - refusing to install an arbitrary @latest build" -ForegroundColor Red
         return $false
     }
     $purego = $env:KERN_PUREGO
     if ($purego -eq "1") {
-        Write-Host "kern: KERN_PUREGO=1 — installing the pure-Go build (-tags notreesitter, no C toolchain)" -ForegroundColor Yellow
+        Write-Host "kern: KERN_PUREGO=1 - installing the pure-Go build (-tags notreesitter, no C toolchain)" -ForegroundColor Yellow
         go install -tags notreesitter "github.com/$Repo/cmd/kern@$Tag"
         go install -tags notreesitter "github.com/$Repo/cmd/kern-mcp@$Tag"
     } else {
@@ -180,7 +180,7 @@ function Install-Go {
     $goBin = Join-Path (& go env GOPATH) "bin"
     New-Item -ItemType Directory -Force -Path $Prefix | Out-Null
     $copied = @()
-    foreach ($b in @("kern.exe", "kern-mcp.exe")) {
+    foreach ($b in @("kern.exe", "kern-mcp.exe", "kern-accel.exe")) {
         $src = Join-Path $goBin $b
         if (Test-Path $src) {
             Copy-Item $src (Join-Path $Prefix $b) -Force
@@ -200,10 +200,10 @@ function Install-Go {
 function Confirm-Sha256 {
     param([string]$Path, [string]$Expected)
     # Fail-closed (mirrors install.sh's verify contract): a missing expected
-    # checksum is as fatal as a mismatch — a Windows user must never receive
+    # checksum is as fatal as a mismatch - a Windows user must never receive
     # an unverified binary with zero warning.
     if (-not $Expected) {
-        Write-Host "kern: no SHA256SUMS entry for $([IO.Path]::GetFileName($Path)) — refusing to install an unverified binary" -ForegroundColor Red
+        Write-Host "kern: no SHA256SUMS entry for $([IO.Path]::GetFileName($Path)) - refusing to install an unverified binary" -ForegroundColor Red
         return $false
     }
     $hash = (Get-FileHash -Algorithm SHA256 -Path $Path).Hash.ToLowerInvariant()
@@ -302,7 +302,7 @@ function Show-Status {
 }
 
 # Remove-KernSection excises EXACTLY the kern-managed block(s) from a
-# rules file, preserving every non-kern byte — the PowerShell port of
+# rules file, preserving every non-kern byte - the PowerShell port of
 # install.sh's remove_kern_section. Handles both formats kern setup writes:
 #   - the marker format ("<!-- kern:global-rules begin ... -->" through its
 #     matching "<!-- kern:global-rules end -->" line), and
@@ -384,19 +384,19 @@ function Uninstall-Kern {
             } else {
                 & $kernBin setup --remove --yes --plain
                 if ($LASTEXITCODE -eq 0) {
-                    Write-Host "  installed kern predates --data — wiring removed; removing user data directly" -ForegroundColor Yellow
+                    Write-Host "  installed kern predates --data - wiring removed; removing user data directly" -ForegroundColor Yellow
                 } else {
-                    Write-Host "kern: setup --remove failed (exit $LASTEXITCODE) — nothing was deleted; repair with: $kernBin setup --remove --data --yes (then re-run this uninstall)" -ForegroundColor Red
+                    Write-Host "kern: setup --remove failed (exit $LASTEXITCODE) - nothing was deleted; repair with: $kernBin setup --remove --data --yes (then re-run this uninstall)" -ForegroundColor Red
                     exit 1
                 }
             }
         } else {
-            Write-Host "  no kern binary found — removing user data directly (agent wiring edits are skipped)" -ForegroundColor Yellow
+            Write-Host "  no kern binary found - removing user data directly (agent wiring edits are skipped)" -ForegroundColor Yellow
         }
     }
 
     Write-Host "kern: uninstalling from $Prefix..."
-    foreach ($b in @("kern.exe", "kern-mcp.exe")) {
+    foreach ($b in @("kern.exe", "kern-mcp.exe", "kern-accel.exe")) {
         $p = Join-Path $Prefix $b
         if (Test-Path $p) {
             Remove-Item -Force $p -ErrorAction SilentlyContinue
@@ -407,7 +407,7 @@ function Uninstall-Kern {
     # Machine secrets live under os.UserConfigDir() (%APPDATA%\kern on
     # Windows): audit-chain key, approval signing key/HMAC, consumed ledger.
     # The cache dir (%LOCALAPPDATA%\kern) is removed with it, plus the
-    # ~/.kern state home — a full uninstall leaves the machine as if kern
+    # ~/.kern state home - a full uninstall leaves the machine as if kern
     # never existed. The guards make each step a quiet no-op when
     # `setup --remove --data` above already removed it.
     foreach ($d in @((Join-Path $env:APPDATA "kern"), (Join-Path $env:LOCALAPPDATA "kern"))) {
@@ -422,7 +422,7 @@ function Uninstall-Kern {
         Write-Host "  removed $stateHome (kern state home)"
     }
     }
-    # F4 (2026-10-28): the User PATH edit is prefix-scoped — machine state
+    # F4 (2026-10-28): the User PATH edit is prefix-scoped - machine state
     # belonging to another install must survive a scratch-prefix uninstall.
     $oldPath = [Environment]::GetEnvironmentVariable("Path", "User")
     if ($oldPath -like "*$Prefix*") {
@@ -445,7 +445,7 @@ function Uninstall-Kern {
             try {
                 $cleaned = Remove-KernSection -Content $content
             } catch {
-                Write-Host "kern: $($_.Exception.Message) — $agents left untouched (backup at $bak)" -ForegroundColor Red
+                Write-Host "kern: $($_.Exception.Message) - $agents left untouched (backup at $bak)" -ForegroundColor Red
                 exit 1
             }
             if ([string]::IsNullOrWhiteSpace($cleaned)) {
@@ -456,10 +456,10 @@ function Uninstall-Kern {
                 Write-Host "  removed kern-managed block from $agents (other content preserved; backup at $bak)"
             }
         } else {
-            Write-Host "  no kern-managed block in $agents — left untouched"
+            Write-Host "  no kern-managed block in $agents - left untouched"
         }
     } else {
-        Write-Host "  no $agents — nothing to remove"
+        Write-Host "  no $agents - nothing to remove"
     }
     # ~/.config/kern and ~/.cache/kern, when present (mirrors install.sh).
     foreach ($d in @((Join-Path $HOME ".config\kern"), (Join-Path $HOME ".cache\kern"))) {
@@ -470,7 +470,7 @@ function Uninstall-Kern {
     }
     }
     if ($PrefixOnly) {
-        Write-Host "kern: prefix removed (binaries + User PATH only — agent wiring and machine state untouched)." -ForegroundColor Green
+        Write-Host "kern: prefix removed (binaries + User PATH only - agent wiring and machine state untouched)." -ForegroundColor Green
     } else {
         Write-Host "kern: uninstalled successfully. Per-project cleanup (each repo): kern setup --remove --project --root <dir>." -ForegroundColor Green
     }
@@ -513,9 +513,9 @@ if ($Action -eq "uninstall" -or ($args.Count -gt 0 -and $args[0] -eq "uninstall"
 Write-Header "kern installer ($Action)"
 $tag = Get-Version
 if (-not $tag) {
-    # F7b: an unresolvable release means the tag cannot be honored — abort
+    # F7b: an unresolvable release means the tag cannot be honored - abort
     # loudly instead of installing an unverified @latest build.
-    Write-Host "kern: could not resolve a release version — refusing to install an unverified @latest build; check your network or pin KERN_VERSION" -ForegroundColor Red
+    Write-Host "kern: could not resolve a release version - refusing to install an unverified @latest build; check your network or pin KERN_VERSION" -ForegroundColor Red
     exit 1
 }
 
@@ -551,7 +551,7 @@ try {
     $zip = $null
     $forcePureGo = $env:KERN_FORCE_PUREGO
     if ($forcePureGo -eq "1") {
-        Write-Host "kern: KERN_FORCE_PUREGO=1 — using the pure-Go build ($file)" -ForegroundColor Yellow
+        Write-Host "kern: KERN_FORCE_PUREGO=1 - using the pure-Go build ($file)" -ForegroundColor Yellow
     } else {
         $fullFile = "kern-windows-${goarch}-full.zip"
         $fullZip = Join-Path $tmp $fullFile
@@ -567,7 +567,7 @@ try {
             if ($status -eq 404) {
                 Write-Host "kern: no -full (tree-sitter) asset for Windows at $tag; using the pure-Go build ($file)" -ForegroundColor Yellow
             } else {
-                Write-Host "kern: could not probe $fullFile (HTTP $status) — using the pure-Go build ($file)" -ForegroundColor Yellow
+                Write-Host "kern: could not probe $fullFile (HTTP $status) - using the pure-Go build ($file)" -ForegroundColor Yellow
             }
         }
     }
@@ -594,7 +594,7 @@ try {
 
     # Fail-closed checksum verification against the release SHA256SUMS
     # asset (mirrors install.sh's verify): a missing asset/entry or a
-    # mismatch aborts the install — never an unverified binary.
+    # mismatch aborts the install - never an unverified binary.
     $sumsUrl = "https://github.com/$Repo/releases/download/$tag/SHA256SUMS"
     $sumsFile = Join-Path $tmp "SHA256SUMS"
     try {
@@ -608,7 +608,7 @@ try {
         }
         if (-not (Confirm-Sha256 -Path $zip -Expected $expected)) { exit 1 }
     } catch {
-        Write-Host "kern: no SHA256SUMS asset for $tag — refusing to install an unverified binary (build from source with 'go install github.com/$Repo/cmd/kern@$tag', or pick a release that ships checksums)" -ForegroundColor Red
+        Write-Host "kern: no SHA256SUMS asset for $tag - refusing to install an unverified binary (build from source with 'go install github.com/$Repo/cmd/kern@$tag', or pick a release that ships checksums)" -ForegroundColor Red
         exit 1
     }
 
@@ -624,6 +624,14 @@ try {
     # present. Copy-Binary renames a running binary aside (kern update path).
     $mcp = Get-ChildItem -Path $tmp -Recurse -Filter "kern-mcp.exe" | Select-Object -First 1
     if ($mcp) { Copy-Binary -Source $mcp.FullName -Dest (Join-Path $Prefix "kern-mcp.exe") }
+
+    # kern-accel.exe is the optional Rust sidecar accelerator; install it
+    # automatically alongside kern.exe when bundled in the release archive.
+    $accel = Get-ChildItem -Path $tmp -Recurse -Filter "kern-accel.exe" | Select-Object -First 1
+    if ($accel) {
+        Copy-Binary -Source $accel.FullName -Dest (Join-Path $Prefix "kern-accel.exe")
+        Write-Host "installed: $(Join-Path $Prefix 'kern-accel.exe') (Rust sidecar enabled by default)" -ForegroundColor Green
+    }
 
     # Best-effort cleanup of binaries renamed aside by a previous update.
     # (A .old moved aside by THIS update may still be locked by the old
