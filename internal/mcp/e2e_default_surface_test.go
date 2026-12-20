@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"path/filepath"
 	"testing"
 
 	mcpcontext "github.com/JayveerPrajapati/kern/internal/mcp/context"
@@ -89,7 +90,7 @@ func TestE2E_kern_search(t *testing.T) {
 		resp := e2eCall(t, s, 202, "kern_search", map[string]any{"root": root, "query": "web/server", "limit": 5})
 		assertE2EContract(t, "kern_search/path", resp, e2eContract{
 			Success:        true,
-			MustContain:    []string{"web/server.go"},
+			MustContain:    []string{filepath.Join("web", "server.go")},
 			WantProvenance: true,
 		})
 	})

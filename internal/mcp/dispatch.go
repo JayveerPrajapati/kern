@@ -71,6 +71,7 @@ func init() {
 		"kern_verify":           (*Server).handleVerify,
 		"kern_impact":           simple((*Server).handleImpact),
 		"kern_apply":            simple((*Server).handleApply),
+		"kern_edit_symbol":      simple((*Server).handleEditSymbol),
 		"kern_run":              simple((*Server).handleRun),
 	}
 }

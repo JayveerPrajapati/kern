@@ -529,11 +529,12 @@ func TestToolCacheTTLExpiry(t *testing.T) {
 func TestToolCacheStoredTextIsPiiMasked(t *testing.T) {
 	s := cacheTestServer(t)
 	ctx := context.WithValue(context.Background(), indexScopeKey{}, &indexScope{})
-	args := map[string]any{"root": "/tmp", "query": "q"}
+	root := resolveRoot("/tmp")
+	args := map[string]any{"root": root, "query": "q"}
 	secret := "sk-ant-api03-abcdefghijklmnopqrstuvwxyz1234567890ABCDEF"
 	s.cacheStore(ctx, "kern_search", args, "deploy token "+secret+" now")
 
-	key := toolCacheKeyPrefix + cacheKeyFor(context.Background(), "kern_search", args, "/tmp", "noindex")
+	key := toolCacheKeyPrefix + cacheKeyFor(context.Background(), "kern_search", args, root, "noindex")
 	var e toolCacheEntry
 	if err := cache.Load(key, &e); err != nil {
 		t.Fatalf("entry must be stored: %v", err)
@@ -560,9 +561,10 @@ func TestToolCacheStoredTextIsPiiMasked(t *testing.T) {
 func TestToolCacheTamperedEntryIsRejected(t *testing.T) {
 	s := cacheTestServer(t)
 	ctx := context.WithValue(context.Background(), indexScopeKey{}, &indexScope{})
-	args := map[string]any{"root": "/tmp", "query": "q"}
+	root := resolveRoot("/tmp")
+	args := map[string]any{"root": root, "query": "q"}
 	s.cacheStore(ctx, "kern_search", args, "trusted response")
-	key := toolCacheKeyPrefix + cacheKeyFor(context.Background(), "kern_search", args, "/tmp", "noindex")
+	key := toolCacheKeyPrefix + cacheKeyFor(context.Background(), "kern_search", args, root, "noindex")
 
 	var e toolCacheEntry
 	if err := cache.Load(key, &e); err != nil {
@@ -649,8 +651,9 @@ func TestToolCacheSigningKeyLifecycle(t *testing.T) {
 func TestToolCacheSizeCapSkipsLargeEntries(t *testing.T) {
 	s := cacheTestServer(t)
 	ctx := context.WithValue(context.Background(), indexScopeKey{}, &indexScope{})
-	args := map[string]any{"root": "/tmp", "query": "q"}
-	key := toolCacheKeyPrefix + cacheKeyFor(context.Background(), "kern_search", args, "/tmp", "noindex")
+	root := resolveRoot("/tmp")
+	args := map[string]any{"root": root, "query": "q"}
+	key := toolCacheKeyPrefix + cacheKeyFor(context.Background(), "kern_search", args, root, "noindex")
 	big := strings.Repeat("x", toolCacheEntrySizeCap+1)
 	s.cacheStore(ctx, "kern_search", args, big)
 	if cache.Exists(key) {
@@ -671,7 +674,7 @@ func TestCacheableAllowlistPinned(t *testing.T) {
 	t.Parallel()
 	cacheable := map[string]bool{
 		// index-backed deterministic tools (F1) — the 2026-10-18 surface slim
-		// grew the catalog to 34 tools; the cacheable set is the 13 survivors
+		// grew the catalog to 35 tools; the cacheable set is the 13 survivors
 		// flagged Cacheable in the catalog.
 		"kern_search": true, "kern_explore": true, "kern_context": true,
 		"kern_compact_file": true, "kern_ast_search": true, "kern_why": true,

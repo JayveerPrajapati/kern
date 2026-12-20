@@ -1,0 +1,31 @@
+{
+  "name": "@jayveer-prajapati/kern-mcp",
+  "version": "0.9.15",
+  "description": "NPX launcher for kern-mcp — local-first code context, call-graph, impact, and verification MCP server.",
+  "bin": {
+    "kern-mcp": "launcher.js"
+  },
+  "files": [
+    "launcher.js",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/JayveerPrajapati/kern.git"
+  },
+  "homepage": "https://github.com/JayveerPrajapati/kern",
+  "bugs": {
+    "url": "https://github.com/JayveerPrajapati/kern/issues"
+  },
+  "keywords": [
+    "mcp",
+    "code-context",
+    "static-analysis",
+    "model-context-protocol",
+    "kern"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  }
+}

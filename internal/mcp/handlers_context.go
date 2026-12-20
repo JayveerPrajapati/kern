@@ -2,7 +2,10 @@ package mcp
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
+	"github.com/JayveerPrajapati/kern/internal/intel"
 	mcpcontext "github.com/JayveerPrajapati/kern/internal/mcp/context"
 )
 
@@ -26,7 +29,24 @@ func (s *Server) handleCompact(ctx context.Context, args map[string]any) (string
 }
 
 func (s *Server) handleBuddy(ctx context.Context, args map[string]any) (string, error) {
-	return mcpcontext.Buddy(ctx, args)
+	out, err := mcpcontext.Buddy(ctx, args)
+	if err != nil {
+		return "", err
+	}
+	if task := strings.TrimSpace(argString(args, "task")); task != "" {
+		if ix, ierr := s.loadIndex(ctx, argString(args, "root")); ierr == nil && ix != nil {
+			hits := intel.RankedSearchHybrid(ix, task, 5)
+			if len(hits) > 0 {
+				var sb strings.Builder
+				sb.WriteString("\n\n## Task Focus\n")
+				for _, h := range hits {
+					sb.WriteString(fmt.Sprintf("- %s %s (%s:%d)\n", h.Kind, h.FullName(), h.File, h.Line))
+				}
+				out += sb.String()
+			}
+		}
+	}
+	return out, nil
 }
 
 func (s *Server) handleOnboard(ctx context.Context, args map[string]any) (string, error) {

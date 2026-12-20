@@ -3,6 +3,7 @@ package mcp
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/JayveerPrajapati/kern/internal/testfixture"
@@ -99,6 +100,9 @@ func TestE2E_kern_compact_file_symlink_escape(t *testing.T) {
 	}
 	link := filepath.Join(root, "outside-link.go")
 	if err := os.Symlink(outsideFile, link); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("create symlink requires privilege on Windows: %v", err)
+		}
 		t.Fatalf("create symlink: %v", err)
 	}
 

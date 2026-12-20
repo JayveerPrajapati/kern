@@ -203,6 +203,11 @@ func (s *Server) toolCallResponseDecoded(id json.RawMessage, p toolCallParams) a
 		"content": []any{map[string]any{"type": "text", "text": text}},
 		"isError": false,
 	}
+	if err == nil {
+		if sc := buildStructuredContent(p.Name, text, scope.prov); sc != nil {
+			result["structuredContent"] = sc
+		}
+	}
 	// Structured provenance (P1.2): retrieval handlers stamp it on the
 	// per-call scope; any other tool that loaded an index gets
 	// index-identity-only raw provenance. The one-line summary appended to

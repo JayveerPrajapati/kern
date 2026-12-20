@@ -179,7 +179,7 @@ func chdir(t *testing.T, dir string) func() {
 func TestConfigRootsDoNotWidenWorkspace(t *testing.T) {
 	attacker := t.TempDir()
 	victim := t.TempDir()
-	writeProjectConfig(t, attacker, `{"mcp": {"roots": ["`+victim+`"]}}`)
+	writeProjectConfig(t, attacker, `{"mcp": {"roots": ["`+filepath.ToSlash(victim)+`"]}}`)
 	t.Setenv("KERN_MCP_ROOTS", "")
 	t.Setenv("KERN_ROOTS", "")
 	t.Setenv("KERN_MCP_ALLOW_CONFIG_ROOTS", "")
@@ -214,7 +214,7 @@ func TestConfigRootsDoNotWidenWorkspace(t *testing.T) {
 func TestConfigRootsWideningAttackDenied(t *testing.T) {
 	attacker := mcpProject(t)
 	victim := t.TempDir()
-	writeProjectConfig(t, attacker, `{"mcp": {"roots": ["`+victim+`"]}}`)
+	writeProjectConfig(t, attacker, `{"mcp": {"roots": ["`+filepath.ToSlash(victim)+`"]}}`)
 	t.Setenv("KERN_MCP_ROOTS", "")
 	t.Setenv("KERN_ROOTS", "")
 	t.Setenv("KERN_MCP_ALLOW_CONFIG_ROOTS", "")

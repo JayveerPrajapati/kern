@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -432,6 +433,9 @@ func TestRootConfinementEnvAndSymlink(t *testing.T) {
 	// text lives inside, its target does not.
 	link := filepath.Join(ws, "escape")
 	if err := os.Symlink(other, link); err != nil {
+		if runtime.GOOS == "windows" && strings.Contains(err.Error(), "privilege") {
+			t.Skipf("symlinks require elevated privilege on Windows: %v", err)
+		}
 		t.Fatal(err)
 	}
 	if err := s.checkWithinWorkspace(link); err == nil {
@@ -468,6 +472,9 @@ func TestRootConfinementBlocksExecRoot(t *testing.T) {
 	// Same server, workspace extended to the project root: both allowed.
 	s.roots = []string{root}
 	if _, err := s.runTool(ctx, "1", "", "kern_exec", map[string]any{"root": root, "code": "echo hi"}); err != nil {
+		if runtime.GOOS == "windows" && strings.Contains(err.Error(), "execvpe(/bin/bash) failed") {
+			t.Skipf("POSIX /bin/bash unavailable on Windows: %v", err)
+		}
 		t.Fatalf("exec inside workspace should run: %v", err)
 	}
 	if _, err := s.runTool(ctx, "1", "", "kern_exec", map[string]any{"root": root, "code": "echo ok"}); err != nil {

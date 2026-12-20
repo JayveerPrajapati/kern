@@ -14,7 +14,7 @@ var All = []Tool{{
 	SchemaVersion: SchemaVersionV1,
 	Phase:         "cross",
 	RiskLevel:     "low",
-	Description:   "Compress context: action=prompt compresses and masks a raw prompt, action=log strips log noise (errors/warnings/stack traces), action=output compresses an LLM response. Not cacheable: prompt optimization injects project memory and session state.",
+	Description:   "Compress context: action=prompt masks/compresses a prompt, action=log strips log noise, action=output compresses an LLM response. Not cacheable (prompt mode uses project memory).",
 	InputSchema: schema(map[string]any{
 		"action":             enumProp("Optimization operation", "prompt", "log", "output"),
 		"prompt":             strProp("Raw prompt text (action=prompt)"),
@@ -49,7 +49,7 @@ var All = []Tool{{
 		SchemaVersion: SchemaVersionV1,
 		Phase:         "cross",
 		RiskLevel:     "medium",
-		Description:   "Project brain memory, one tool for every action: add a lesson, list stored lessons, recall by prompt, ranked recall with decay half-life, remove by list-index or text prefix, or clear the whole store.",
+		Description:   "Project memory: action=add/list/recall/ranked/remove/clear lessons, with prompt recall and decay half-life.",
 		InputSchema: schema(map[string]any{
 			"action":         enumProp("Memory operation", "add", "list", "recall", "ranked", "remove", "clear"),
 			"lesson":         strProp("Lesson to remember (action=add)"),
@@ -80,7 +80,7 @@ var All = []Tool{{
 		SchemaVersion: SchemaVersionV1,
 		Phase:         "cross",
 		RiskLevel:     "medium",
-		Description:   "Project documentation: action=search queries the local doc index (n-gram + optional semantic), action=fetch pulls one operator-approved public docs page into the index (KERN_DOC_FETCH_DOMAINS; kern's ONLY network call), action=index pre-indexes the docs tree (semantic=true adds Ollama embeddings).",
+		Description:   "Project documentation: action=search queries the local doc index, action=fetch pulls one operator-approved docs page (ONLY network call), action=index pre-indexes the docs tree.",
 		InputSchema: schema(map[string]any{
 			"action":   enumProp("Doc operation", "search", "fetch", "index"),
 			"query":    strProp("Natural-language or keyword query (action=search)"),
@@ -138,7 +138,7 @@ var All = []Tool{{
 		Phase:         "explore",
 		RiskLevel:     "low",
 		Cacheable:     true,
-		Description:   "Compact symbolic summary of a source file (functions, types, line numbers) instead of reading the whole file. tier=full for verbatim, tier=folded for signatures. Use before reading files in large codebases.",
+		Description:   "Compact symbolic summary of a source file (functions, types, line numbers) instead of reading it whole. tier=full verbatim, tier=folded signatures.",
 		InputSchema: schema(outputProps(map[string]any{
 			"path":     strProp("Absolute or relative path of the file to summarize"),
 			"root":     strProp("Project root; when set, path must stay inside it (default: server cwd)"),
@@ -152,7 +152,7 @@ var All = []Tool{{
 		SchemaVersion: SchemaVersionV1,
 		Phase:         "plan",
 		RiskLevel:     "low",
-		Description:   "Fit targeted files, symbols or queries into a token budget via tiered AST folding (Full Source -> Signatures -> Summary). Pass at least one of files, symbols or query — with none, the call returns \"No matching files or symbols found to fit.\"",
+		Description:   "Fit targeted files, symbols or queries into a token budget via tiered AST folding (source -> signatures -> summary). Needs at least one of files/symbols/query.",
 		InputSchema: schema(map[string]any{
 			"root":       strProp("Project root directory (default: server cwd when it is a project, otherwise required)"),
 			"max_tokens": intProp("Token budget (default 8000, e.g. 4000, 8000, 32000, 128000)"),
@@ -178,12 +178,14 @@ var All = []Tool{{
 		SchemaVersion: SchemaVersionV1,
 		Phase:         "explore",
 		RiskLevel:     "low",
-		Description:   "Session-start onboarding digest — the project's conventions, layout, entry points, gotchas and prior project memory distilled from the index, docs and history. Use instead of exploring with glob/ls/read.",
+		Description:   "Session-start onboarding digest: conventions, layout, entry points, gotchas and project memory distilled from the index, docs and history. Use instead of glob/ls/read.",
 		InputSchema: schema(outputProps(map[string]any{
 			"root":       rootProp(),
+			"task":       strProp("Optional task description to include top-5 relevant symbols in one shot"),
 			"max_output": maxOutputProp(),
 			"no_memory":  boolProp("'true' to skip the project-memory and recent-activity sections"),
 		}), nil),
+		OutputSchema: structuredOutputSchema("Onboarding digest summary"),
 	},
 	{
 		Name: "kern_stats", Category: CategoryOptimize,
@@ -229,7 +231,7 @@ var All = []Tool{{
 		Phase:         "explore",
 		RiskLevel:     "low",
 		Cacheable:     true,
-		Description:   "Use instead of grep/find: ranked free-text symbol search — symbols matching a query by name or file, best first; camelCase/plural/accent forgiving. semantic=true re-ranks via Ollama.",
+		Description:   "Use instead of grep/find: ranked free-text symbol search by name/file, best first. semantic=true re-ranks via Ollama.",
 		InputSchema: schema(outputProps(map[string]any{
 			"query":    strProp("Free-text query (symbol name, path fragment, or partial name)"),
 			"root":     rootProp(),
@@ -238,6 +240,7 @@ var All = []Tool{{
 			"etag":     etagProp(),
 			"no_cache": noCacheProp(),
 		}), []string{"query"}),
+		OutputSchema: structuredOutputSchema("First non-empty summary line"),
 	},
 	{
 		Name: "kern_why", Category: CategoryReview,
@@ -277,13 +280,14 @@ var All = []Tool{{
 			"etag":           etagProp(),
 			"no_cache":       noCacheProp(),
 		}, []string{"symbol"}),
+		OutputSchema: structuredOutputSchema("Minimal source slice summary"),
 	},
 	{
 		Name: "kern_review", Category: CategoryReview,
 		SchemaVersion: SchemaVersionV1,
 		Phase:         "verify",
 		RiskLevel:     "low",
-		Description:   "Token-optimised code-review context for changed files: line-scoped changed symbols with callers, blast radius, risk and test gaps. Scope: a git range (default: working-tree changes) or an explicit file list.",
+		Description:   "Token-optimised review context for changed files: changed symbols with callers, blast radius, risk and test gaps. Scope: git range (default working tree) or explicit files.",
 		InputSchema: schema(map[string]any{
 			"root":       rootProp(),
 			"range":      strProp("Git range like 'HEAD~2..HEAD'. Empty = working-tree changes"),
@@ -292,6 +296,7 @@ var All = []Tool{{
 			"lens":       strProp("Review lens: security|performance|maintainability|architecture|balanced, or '+'-joined (e.g. security+performance)"),
 			"profile":    strProp("Output profile: machine-json|action-first|human-readable|debug, or a profile from <root>/.kern/profiles.json"),
 		}, nil),
+		OutputSchema: structuredOutputSchema("Review context summary"),
 	},
 	{
 		Name: "kern_path", Category: CategoryReview,
@@ -314,7 +319,7 @@ var All = []Tool{{
 		Phase:         "explore",
 		RiskLevel:     "low",
 		Cacheable:     true,
-		Description:   "Architecture overview from call-graph communities: subsystems with hubs/packages, plus coupling warnings ranking the cross-community call bundles that make changes ripple. Large by default — set max_output to bound it.",
+		Description:   "Architecture overview from call-graph communities: subsystems with hubs/packages plus coupling warnings ranking cross-community call bundles. Large; set max_output to bound it.",
 		InputSchema: schema(outputProps(map[string]any{
 			"root":     rootProp(),
 			"no_cache": noCacheProp(),
@@ -334,6 +339,7 @@ var All = []Tool{{
 			"min_confidence": enumProp("Prune anchor call rows below this provenance tier (default: keep all)", "EXTRACTED", "INFERRED", "AMBIGUOUS"),
 			"no_cache":       noCacheProp(),
 		}, []string{"task"}),
+		OutputSchema: structuredOutputSchema("Task context bundle summary"),
 	},
 	{
 		Name: "kern_research", Category: CategoryGraph,
@@ -349,6 +355,7 @@ var All = []Tool{{
 			"min_confidence": enumProp("Prune anchor call rows below this provenance tier (default: keep all)", "EXTRACTED", "INFERRED", "AMBIGUOUS"),
 			"no_cache":       noCacheProp(),
 		}, []string{"task"}),
+		OutputSchema: structuredOutputSchema("Research bundle summary"),
 	},
 	{
 		Name: "kern_plan_context", Category: CategoryAnalyze,
@@ -369,7 +376,7 @@ var All = []Tool{{
 		Phase:         "edit",
 		Slow:          true,
 		RiskLevel:     "critical",
-		Description:   "One-off runs instead of raw bash: network-isolated; stdout verbatim, stderr appended under a marker. Code runs in a discarded temp dir; shell commands run in the workdir, writes confined there + build caches (darwin). Credentials denied; fails closed unisolated without KERN_ALLOW_UNISOLATED=1.",
+		Description:   "One-off isolated runs instead of raw bash: network-isolated; stdout verbatim, stderr marked. Code runs in a discarded temp dir; shell commands in workdir, writes confined (+ build caches on darwin). Fails closed unisolated.",
 		InputSchema: schema(map[string]any{
 			"code":       strProp("The script body (required)"),
 			"lang":       strProp("Language override (e.g. python3, node, bash, go); otherwise from the shebang"),
@@ -389,7 +396,7 @@ var All = []Tool{{
 		Phase:         "explore",
 		RiskLevel:     "low",
 		Cacheable:     true,
-		Description:   "Use instead of reading a whole file: one-call symbol exploration. Default is concise (definition + caller/callee/blast counts + risk); mode=balanced adds top callers/callees/affected files; mode=evidence returns source, callers, callees, and blast radius.",
+		Description:   "Use instead of reading a whole file: one-call symbol exploration. Concise (default): definition, caller/callee/blast counts, risk; balanced adds top callers/callees/files; evidence adds source and full radius.",
 		InputSchema: schema(outputProps(map[string]any{
 			"symbol":         strProp("Symbol name, e.g. 'User.Login'"),
 			"root":           rootProp(),
@@ -407,9 +414,11 @@ var All = []Tool{{
 			"max_tokens":     intProp("Token budget for source + callee skeletons (default: verbatim)"),
 			"start_line":     intProp("File-path mode: window start line (1-based)"),
 			"end_line":       intProp("File-path mode: window end line (inclusive)"),
+			"lsp":            boolProp("Append LSP references from the language server (KERN_LSP_ENRICH=1 also enables)"),
 			"etag":           etagProp(),
 			"no_cache":       noCacheProp(),
 		}), []string{"symbol"}),
+		OutputSchema: structuredOutputSchema("Symbol exploration summary"),
 	},
 	{
 		Name: "kern_graph", Category: CategoryGraph,
@@ -417,7 +426,7 @@ var All = []Tool{{
 		Phase:         "explore",
 		RiskLevel:     "low",
 		Cacheable:     true,
-		Description:   "One-call graph context: a symbol's call-graph neighbourhood — callers first, then callees, every edge tagged with its provenance tier; use format=one-line for the compact single-line adjacency.",
+		Description:   "One-call call-graph neighbourhood: callers then callees, each edge tagged with provenance tier; format=one-line gives compact adjacency.",
 		InputSchema: schema(map[string]any{
 			"symbol":         strProp("Symbol name (simple name or Type.Method)"),
 			"root":           rootProp(),
@@ -433,6 +442,7 @@ var All = []Tool{{
 			"etag":           etagProp(),
 			"no_cache":       noCacheProp(),
 		}, []string{"symbol"}),
+		OutputSchema: structuredOutputSchema("Call-graph neighbourhood summary"),
 	},
 	{
 		Name: "kern_plan", Category: CategoryAnalyze,
@@ -452,7 +462,7 @@ var All = []Tool{{
 		SchemaVersion: SchemaVersionV1,
 		Phase:         "verify",
 		RiskLevel:     "medium",
-		Description:   "Use instead of running build/test/lint by hand: verify a change with the unified engine (build, unit tests, security, architecture, dependency). Defaults to 'build' only; pass types=build,test for tests. fast=changed-scope build+tests; full=complete suite",
+		Description:   "Use instead of manual build/test/lint: unified build, tests, security, architecture and dependency verification. Defaults to build only; types=build,test adds tests; fast/full scope changed or complete runs.",
 		InputSchema: schema(outputProps(map[string]any{
 			"root":    rootProp(),
 			"types":   strProp("Comma-separated checks: build,test,security,architecture,dependency,cve,license,secrets (default 'build')"),
@@ -466,13 +476,14 @@ var All = []Tool{{
 			"anchor":  strProp("Command-mode: re-slice a saved full run by anchor id, no rerun"),
 			"timeout": intProp("Whole-run deadline in seconds (0 = engine defaults; command mode default 120)"),
 		}), nil),
+		OutputSchema: structuredOutputSchema("Verification verdict summary"),
 	},
 	{
 		Name: "kern_impact", Category: CategoryAnalyze,
 		SchemaVersion: SchemaVersionV1,
 		Phase:         "plan",
 		RiskLevel:     "medium",
-		Description:   "Use BEFORE editing: impact/blast radius of changing a symbol — affected symbols/files/services/tests, deterministic risk. Types aggregate their methods and constructors, never a false all-clear. Read-only; risk=true = governance risk.",
+		Description:   "Use BEFORE editing: blast radius of changing a symbol — affected symbols/files/services/tests and deterministic risk. Types aggregate methods/constructors, never a false all-clear. risk=true returns governance risk.",
 		InputSchema: schema(outputProps(map[string]any{
 			"root":         rootProp(),
 			"change":       strProp("The symbol to change/remove (qualified name), e.g. 'helper'"),
@@ -481,6 +492,7 @@ var All = []Tool{{
 			"risk":         boolProp("When true, render the governance risk assessment contract instead of the impact report"),
 			"persist_task": map[string]any{"type": "boolean", "description": "When true, persist the task record (default ephemeral)"},
 		}), []string{"change"}),
+		OutputSchema: structuredOutputSchema("Impact summary"),
 	},
 	{
 		Name: "kern_run", Category: CategoryTask,
@@ -510,6 +522,21 @@ var All = []Tool{{
 		}, []string{"edits"}),
 	},
 	{
+		Name: "kern_edit_symbol", Category: CategoryVerify,
+		SchemaVersion: SchemaVersionV1,
+		Phase:         "edit",
+		Slow:          true,
+		RiskLevel:     "high",
+		Description:   "Symbol-scoped safe edit: replace a symbol's declaration/body by indexed name span, then run transactional compile gate and optional tests via kern_apply.",
+		InputSchema: schema(map[string]any{
+			"root":        rootProp(),
+			"symbol":      strProp("Symbol name or Receiver.Name to replace"),
+			"replacement": strProp("Complete replacement source for the symbol"),
+			"test":        map[string]any{"type": "boolean", "description": "Run `go test` on modified Go packages after compile gate"},
+			"dry_run":     map[string]any{"type": "boolean", "description": "Preview the unified diff without touching the live tree"},
+		}, []string{"symbol", "replacement"}),
+	},
+	{
 		Name: "kern_meta", Category: CategoryMeta,
 		SchemaVersion: SchemaVersionV1,
 		Phase:         "meta",
@@ -526,13 +553,14 @@ var All = []Tool{{
 			"no_cache": noCacheProp(),
 			"args":     map[string]any{"type": "object", "description": "Structured passthrough params, merged into the routed tool's arguments AFTER classification (explicit values win) — e.g. {\"path\": \"internal/x.go\"} for compact_file, {\"command\": \"...\"} for exec. Deterministic; no guessing."},
 		}), []string{"request"}),
+		OutputSchema: structuredOutputSchema("Routed tool result summary"),
 	},
 	{
 		Name: "kern_evidence", Category: CategoryEvidence,
 		SchemaVersion: SchemaVersionV1,
 		Phase:         "verify",
 		RiskLevel:     "medium",
-		Description:   "Signed-evidence toolkit: verify validates a bundle (tamper-seal, signature, audit-chain replay), explain renders it in plain language, export builds a signed bundle, anchor validates a code claim and issues a tamper-evident SHA-256 certificate.",
+		Description:   "Signed evidence: verify a bundle (tamper-seal, signature, audit-chain replay), explain it, export a signed bundle, or anchor a code claim into a tamper-evident certificate.",
 		InputSchema: schema(map[string]any{
 			"action":             enumProp("Evidence operation (default verify)", "verify", "explain", "export", "anchor"),
 			"file":               strProp("Bundle JSON file to verify/explain, or the cited reference file (action=anchor); required without url"),

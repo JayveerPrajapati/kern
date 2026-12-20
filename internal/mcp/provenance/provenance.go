@@ -236,8 +236,12 @@ func Summary(ix *index.Index, p *Provenance) string {
 			suffix = fmt.Sprintf(" · HEAD %s (index behind HEAD)", head)
 		}
 	}
-	return fmt.Sprintf("[kern] index: %d symbols, %d call edges, %d packages · built %s ago · %s · commit %s%s",
-		len(ix.Symbols), edges, len(ix.Pkgs), age, verdict, p.Index.GitCommit, suffix)
+	commitSeg := ""
+	if p.Index.GitCommit != "" {
+		commitSeg = " · commit " + p.Index.GitCommit
+	}
+	return fmt.Sprintf("[kern] index: %d symbols, %d call edges, %d packages · built %s ago · %s%s%s",
+		len(ix.Symbols), edges, len(ix.Pkgs), age, verdict, commitSeg, suffix)
 }
 
 // IndexStamp renders the compact one-line index stamp for surfaces that

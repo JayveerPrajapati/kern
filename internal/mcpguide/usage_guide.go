@@ -1,12 +1,12 @@
 package mcpguide
 
-// Guide returns a concise guide to kern's current 34-tool MCP surface. It
+// Guide returns a concise guide to kern's current 35-tool MCP surface. It
 // intentionally defers detailed per-tool guidance to the generated
 // docs/tool-selection.md and avoids duplicating tool lists that can drift.
 func Guide() string {
 	return `# kern MCP — Tool Usage Guide
 
-kern exposes a 34-tool MCP catalog and advertises a direct eleven-tool surface by
+kern exposes a 35-tool MCP catalog and advertises a direct eleven-tool surface by
 default. Set KERN_MCP_FULL=1 to advertise the full catalog directly.
 
 For the authoritative current surface, risk counts, and intent-to-tool mapping,

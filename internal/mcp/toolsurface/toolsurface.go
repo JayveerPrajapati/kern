@@ -20,7 +20,7 @@ import (
 // Default is the direct eleven-tool surface advertised on a default install.
 // These are the common code-intelligence and verification routes agents need
 // without first learning the full catalog. KERN_MCP_FULL=1 opts into the full
-// 34-tool catalog; KERN_MCP_PHASE and KERN_MCP_SINGLE_TOOL remain supported.
+// 35-tool catalog; KERN_MCP_PHASE and KERN_MCP_SINGLE_TOOL remain supported.
 var Default = []string{
 	"kern_buddy",    // session onboarding and repo digest
 	"kern_search",   // ranked symbol search
