@@ -115,7 +115,10 @@ func Analyze(ctx context.Context, h Hooks, args map[string]any) (string, error) 
 	}
 	change := mcpargs.ArgString(args, "change")
 	if change == "" {
-		return "", fmt.Errorf("change is required")
+		change = mcpargs.ArgString(args, "symbol")
+	}
+	if change == "" {
+		return "", fmt.Errorf("change is required (symbol alias also accepted)")
 	}
 	p, err := platform(ctx, h, root)
 	if err != nil {
@@ -162,7 +165,10 @@ func Plan(ctx context.Context, h Hooks, args map[string]any) (string, error) {
 	}
 	change := mcpargs.ArgString(args, "change")
 	if change == "" {
-		return "", fmt.Errorf("change is required")
+		change = mcpargs.ArgString(args, "symbol")
+	}
+	if change == "" {
+		return "", fmt.Errorf("change is required (symbol alias also accepted)")
 	}
 	p, err := platform(ctx, h, root)
 	if err != nil {
@@ -497,7 +503,10 @@ func WhatIf(ctx context.Context, h Hooks, args map[string]any) (string, error) {
 	}
 	change := mcpargs.ArgString(args, "change")
 	if change == "" {
-		return "", fmt.Errorf("change is required")
+		change = mcpargs.ArgString(args, "symbol")
+	}
+	if change == "" {
+		return "", fmt.Errorf("change is required (symbol alias also accepted)")
 	}
 	kind := mcpargs.ArgString(args, "kind")
 	if kind == "" {
@@ -543,7 +552,10 @@ func Impact(ctx context.Context, h Hooks, args map[string]any) (string, error) {
 	}
 	change := mcpargs.ArgString(args, "change")
 	if change == "" {
-		return "", fmt.Errorf("change is required")
+		change = mcpargs.ArgString(args, "symbol")
+	}
+	if change == "" {
+		return "", fmt.Errorf("change is required (symbol alias also accepted)")
 	}
 	p, err := platform(ctx, h, root)
 	if err != nil {

@@ -189,7 +189,7 @@ func TestE2E_kern_compact_file(t *testing.T) {
 		})
 		assertE2EContract(t, "kern_compact_file/summary", resp, e2eContract{
 			Success:     true,
-			MustContain: []string{"web/server.go"},
+			MustContain: []string{filepath.Join("web", "server.go")},
 		})
 	})
 
@@ -211,7 +211,7 @@ func TestE2E_kern_fit_context(t *testing.T) {
 		})
 		assertE2EContract(t, "kern_fit_context/files", resp, e2eContract{
 			Success:     true,
-			MustContain: []string{"web/server.go"},
+			MustContain: []string{filepath.Join("web", "server.go")},
 		})
 	})
 

@@ -8,7 +8,7 @@
 // dispatch, transports and handlers stay behind. The only import is the
 // diff-gate drift-check bridge (catalog_diffgate.go), which injects the
 // live catalog for the catalog:drift guard via an explicit
-// WithDiffgateTools() call at server construction — never from init()
+// WithDiffgateTools() call at server construction â€” never from init()
 // (diff-gate cannot import mcp).
 package catalog
 
@@ -19,9 +19,10 @@ import (
 
 // Tool is an MCP tool definition.
 type Tool struct {
-	Name        string         `json:"name"`
-	Description string         `json:"description"`
-	InputSchema map[string]any `json:"inputSchema"`
+	Name         string         `json:"name"`
+	Description  string         `json:"description"`
+	InputSchema  map[string]any `json:"inputSchema"`
+	OutputSchema map[string]any `json:"outputSchema,omitempty"`
 	// Phase tags the tool with the agent phase it belongs to (explore, plan,
 	// edit or verify). "meta" (kern_meta itself) and "cross" (phase-agnostic
 	// utilities) are always advertised regardless of the active phase; an
@@ -49,7 +50,7 @@ type Tool struct {
 	// deterministic function of (name, args, root, index identity, schema
 	// version, kern version) and it has no side effects, so repeated
 	// identical calls may be served from the cache. Explicit opt-in only
-	// (F1) — default false. Stateful, git-diff-family and non-deterministic
+	// (F1) â€” default false. Stateful, git-diff-family and non-deterministic
 	// tools are never cached.
 	Cacheable bool `json:"cacheable,omitempty"`
 	// Slow marks a tool whose dispatch can take seconds to minutes (index
@@ -72,7 +73,7 @@ type Tool struct {
 // hosts already render in their confirmation UX (W5, 2026-10-26 black-box
 // audit). Mapping: riskLevel low (read-only) -> readOnlyHint; high
 // (security-sensitive or destructive) -> destructiveHint; critical
-// (arbitrary command execution or deployment — the tool reaches systems
+// (arbitrary command execution or deployment â€” the tool reaches systems
 // beyond the project) -> destructiveHint + openWorldHint. idempotentHint is
 // intentionally omitted: the catalog does not track idempotence.
 func (t Tool) WithDerivedAnnotations() Tool {
@@ -183,7 +184,7 @@ func ValidCategory(c string) bool {
 	return false
 }
 
-// Categories returns the registered tool categories in sorted order — the
+// Categories returns the registered tool categories in sorted order â€” the
 // valid KERN_MCP_CATEGORY values. Single source of truth for the surface
 // filter and for startup validation error messages (I8): a value like
 // "search" is NOT a category (kern_search carries CategoryGraph), and the
@@ -218,8 +219,8 @@ const (
 // tags every registered tool with the version of its input/output contract;
 // clients negotiate the schema version they speak during initialize and the
 // server honors a supported request verbatim (falling back to the current
-// catalog version otherwise). Bump SchemaVersionCurrent — and register the
-// new value in supportedSchemaVersions — whenever a tool's contract changes.
+// catalog version otherwise). Bump SchemaVersionCurrent â€” and register the
+// new value in supportedSchemaVersions â€” whenever a tool's contract changes.
 const (
 	// SchemaVersionV1 is the initial tool schema contract version: every
 	// tool registration carries it, and all input/response shapes are
@@ -230,7 +231,7 @@ const (
 	SchemaVersionCurrent = SchemaVersionV1
 )
 
-// All is the registration table — the single source of truth for the kern
+// All is the registration table â€” the single source of truth for the kern
 // MCP catalog (declared in tools.go, kept in its own file so the table does
 // not bury the server core). Dispatch, transports and handlers map tool
 // names onto it; the catalog parity invariants (plugin <-> MCP, docs <->
@@ -282,6 +283,30 @@ func schema(props map[string]any, required []string) map[string]any {
 	return s
 }
 
+// structuredOutputSchema is the shared outputSchema for core response tools:
+// the typed mirror of buildStructuredContent (tool, lines, summary) plus the
+// provenance symbol list. Kept terse (no per-field descriptions) because
+// every client pays this payload in tools/list.
+func structuredOutputSchema(_ string) map[string]any {
+	return schema(map[string]any{
+		"tool":    map[string]any{"type": "string"},
+		"lines":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+		"summary": map[string]any{"type": "string"},
+		"symbols": map[string]any{
+			"type": "array",
+			"items": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"name":      map[string]any{"type": "string"},
+					"qualified": map[string]any{"type": "string"},
+					"file":      map[string]any{"type": "string"},
+					"line":      map[string]any{"type": "integer"},
+				},
+			},
+		},
+	}, []string{"tool", "lines", "summary", "symbols"})
+}
+
 // strProp is a string property with a description.
 func strProp(desc string) map[string]any {
 	return map[string]any{"type": "string", "description": desc}
@@ -289,24 +314,24 @@ func strProp(desc string) map[string]any {
 
 // Shared property constructors. Every MCP client pays the serialized
 // tools/list payload before its first call (measured 40,459 bytes on
-// 2026-10-27 — ~11k tokens for 32 tools), and the bulk of it was the same
+// 2026-10-27 â€” ~11k tokens for 32 tools), and the bulk of it was the same
 // property descriptions repeated verbatim in twenty schemas. These
 // constructors keep the guidance but state it once in source, with a terse
 // wire form, so the catalog cannot re-inflate by hand.
 func rootProp() map[string]any {
-	return strProp("Project root (default: cwd; stdio: workspace-confined)")
+	return strProp("Project root (default cwd)")
 }
 
 func etagProp() map[string]any {
-	return strProp("Conditional-fetch etag from a previous response")
+	return strProp("Previous response etag")
 }
 
 func noCacheProp() map[string]any {
-	return boolProp("Bypass the session dedup/response cache")
+	return boolProp("Bypass cache/dedup")
 }
 
 func maxOutputProp() map[string]any {
-	return intProp("Output cap in bytes (0 disables)")
+	return intProp("Output cap in bytes (0=off)")
 }
 
 func agentIDProp() map[string]any {
@@ -335,7 +360,7 @@ func intProp(desc string) map[string]any {
 }
 
 // numProp is a floating-point number property (e.g. decay half-lives).
-// Same lenient forms as intProp — numbers or numeric strings; the boundary
+// Same lenient forms as intProp â€” numbers or numeric strings; the boundary
 // validator accepts any JSON number.
 func numProp(desc string) map[string]any {
 	return map[string]any{"type": "number", "description": desc}
@@ -344,13 +369,13 @@ func numProp(desc string) map[string]any {
 // boolProp is a boolean property with a description. Native JSON booleans,
 // the string forms "true"/"false"/"1"/"0" and the numbers 0/1 all work
 // (ArgBool/noCacheArg read them all); the boundary validator rejects every
-// other shape — semantic: "yes" is a client bug, not a silent false.
+// other shape â€” semantic: "yes" is a client bug, not a silent false.
 func boolProp(desc string) map[string]any {
 	return map[string]any{"type": "boolean", "description": desc}
 }
 
 // enumProp is a string property constrained to a closed vocabulary whose
-// values the server validates (or dispatches on) — e.g. kern_meta's phase
+// values the server validates (or dispatches on) â€” e.g. kern_meta's phase
 // (explore|plan|edit|verify) and the whatif/impact change kinds. Declaring
 // the enum lets strict MCP clients constrain generation at the source
 // instead of discovering valid values by trial and error. Use it ONLY for
@@ -366,7 +391,7 @@ func enumProp(desc string, values ...string) map[string]any {
 // elided part WITHOUT re-executing the tool) and max_output (the per-call
 // output budget in bytes; 0 disables the sandbox for that call). Every tool
 // response passes through the output sandbox (internal/mcpserve), and the
-// sandbox marker advertises slice= on any truncated tool — so the tools that
+// sandbox marker advertises slice= on any truncated tool â€” so the tools that
 // own non-default budgets (perToolOutputBudgets) and the default advertised
 // surface declare both, letting strict structured-output hosts emit them
 // exactly where truncation hurts most. max_output is only injected where the

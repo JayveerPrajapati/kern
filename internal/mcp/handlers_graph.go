@@ -15,6 +15,8 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"path/filepath"
+	"strings"
 
 	"github.com/JayveerPrajapati/kern/internal/index"
 	"github.com/JayveerPrajapati/kern/internal/mcp/gov"
@@ -108,6 +110,27 @@ func (s *Server) handleTrace(ctx context.Context, args map[string]any) (string, 
 }
 
 func (s *Server) handleSearch(ctx context.Context, args map[string]any) (string, error) {
+	if roots := s.federatedRoots(args); len(roots) > 1 {
+		var sb strings.Builder
+		for _, r := range roots {
+			subArgs := make(map[string]any, len(args)+1)
+			for k, v := range args {
+				subArgs[k] = v
+			}
+			subArgs["root"] = r
+			out, err := s.graphGoverned(ctx, subArgs, graph.Search)
+			if err != nil {
+				continue
+			}
+			if sb.Len() > 0 {
+				sb.WriteString("\n\n")
+			}
+			sb.WriteString(fmt.Sprintf("## [%s]\n%s", filepath.Base(r), out))
+		}
+		if sb.Len() > 0 {
+			return sb.String(), nil
+		}
+	}
 	return s.graphGoverned(ctx, args, graph.Search)
 }
 func (s *Server) handleContext(ctx context.Context, args map[string]any) (string, error) {
@@ -122,15 +145,30 @@ func (s *Server) handleExplore(ctx context.Context, args map[string]any) (string
 	}
 	return s.graphGoverned(ctx, args, graph.Explore)
 }
+func withTaskAlias(args map[string]any) map[string]any {
+	if args == nil || argString(args, "task") != "" {
+		return args
+	}
+	if q := argString(args, "query"); q != "" {
+		out := make(map[string]any, len(args)+1)
+		for k, v := range args {
+			out[k] = v
+		}
+		out["task"] = q
+		return out
+	}
+	return args
+}
+
 func (s *Server) handleProbe(ctx context.Context, args map[string]any) (string, error) {
-	text, err := s.graphGoverned(ctx, args, graph.Probe)
+	text, err := s.graphGoverned(ctx, withTaskAlias(args), graph.Probe)
 	if err != nil {
 		return "", err
 	}
 	return s.appendContextGuidance(args, text), nil
 }
 func (s *Server) handleResearch(ctx context.Context, args map[string]any) (string, error) {
-	text, err := s.graphGoverned(ctx, args, research.Research)
+	text, err := s.graphGoverned(ctx, withTaskAlias(args), research.Research)
 	if err != nil {
 		return "", err
 	}

@@ -133,14 +133,17 @@ func Buddy(ctx context.Context, args map[string]any) (string, error) {
 		cwd, _ := os.Getwd()
 		root = cwd
 	}
-	// Warm the index in the background so later calls render the fast path.
-	buddyWarmWG.Add(1)
-	go func() {
-		defer buddyWarmWG.Done()
-		if werr := brief.Warm(root); werr != nil {
-			fmt.Fprintf(os.Stderr, "kern: buddy: could not warm index for %q: %v\n", clipReflect(root, 160), clipReflect(werr.Error(), 512))
-		}
-	}()
+	// Warm the index in the background only when missing or stale so warm
+	// calls do not contend with BuildWithOptions on disk/SQLite I/O.
+	if ix, ierr := index.Load(root); ierr != nil || ix == nil || ix.Stale() {
+		buddyWarmWG.Add(1)
+		go func() {
+			defer buddyWarmWG.Done()
+			if werr := brief.Warm(root); werr != nil {
+				fmt.Fprintf(os.Stderr, "kern: buddy: could not warm index for %q: %v\n", clipReflect(root, 160), clipReflect(werr.Error(), 512))
+			}
+		}()
+	}
 	out, err := brief.BuildWithOptions(root, brief.Options{NoMemory: mcpargs.ArgBool(args, "no_memory")})
 	if err != nil {
 		return "", err

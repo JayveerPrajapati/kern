@@ -11,6 +11,9 @@ package mcp
 
 import (
 	"context"
+	"fmt"
+	"path/filepath"
+	"strings"
 
 	"github.com/JayveerPrajapati/kern/internal/domain"
 	"github.com/JayveerPrajapati/kern/internal/govaudit"
@@ -82,6 +85,27 @@ func (s *Server) handleWhatIf(ctx context.Context, args map[string]any) (string,
 }
 
 func (s *Server) handleImpact(ctx context.Context, args map[string]any) (string, error) {
+	if roots := s.federatedRoots(args); len(roots) > 1 {
+		var sb strings.Builder
+		for _, r := range roots {
+			subArgs := make(map[string]any, len(args)+1)
+			for k, v := range args {
+				subArgs[k] = v
+			}
+			subArgs["root"] = r
+			out, err := highlevel.Impact(ctx, s.highlevelHooks(), subArgs)
+			if err != nil {
+				continue
+			}
+			if sb.Len() > 0 {
+				sb.WriteString("\n\n")
+			}
+			sb.WriteString(fmt.Sprintf("## [%s]\n%s", filepath.Base(r), out))
+		}
+		if sb.Len() > 0 {
+			return sb.String(), nil
+		}
+	}
 	return highlevel.Impact(ctx, s.highlevelHooks(), args)
 }
 

@@ -211,14 +211,42 @@ func (s *Server) injectDefaultRoot(name string, args map[string]any) map[string]
 	if cwd, err := os.Getwd(); err == nil && mcproot.PlausibleProject(cwd) {
 		return args
 	}
+	var plausible []string
 	for _, r := range s.workspaceRoots() {
 		if r != "" && !isFilesystemRoot(r) && mcproot.PlausibleProject(r) {
-			if args == nil {
-				args = map[string]any{}
-			}
-			args["root"] = r
-			return args
+			plausible = append(plausible, r)
 		}
 	}
+	if len(plausible) == 0 {
+		return args
+	}
+	if (name == "kern_search" || name == "kern_impact") && len(plausible) > 1 {
+		return args
+	}
+	if args == nil {
+		args = map[string]any{}
+	}
+	args["root"] = plausible[0]
 	return args
+}
+
+// federatedRoots returns the plausible workspace roots when the call's root is
+// omitted or neutral ("." / "./") and more than one project root is active.
+// Multi-root fan-out (kern_search, kern_impact) tags each root's slice with
+// the repo directory name so results stay attributable.
+func (s *Server) federatedRoots(args map[string]any) []string {
+	r := strings.TrimSpace(argString(args, "root"))
+	if r != "" && r != "." && r != "./" {
+		return nil
+	}
+	var roots []string
+	for _, root := range s.workspaceRoots() {
+		if root != "" && !isFilesystemRoot(root) && mcproot.PlausibleProject(root) {
+			roots = append(roots, root)
+		}
+	}
+	if len(roots) <= 1 {
+		return nil
+	}
+	return roots
 }

@@ -46,10 +46,11 @@ func TestExploreQualifiedSourceIdentity(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !strings.Contains(out, "evidence: b/source.go:") {
+			norm := strings.ReplaceAll(out, "\\", "/")
+			if !strings.Contains(norm, "evidence: b/source.go:") {
 				t.Errorf("evidence must identify selected source: %s", out)
 			}
-			parts := strings.SplitN(out, "== affected files ==\n", 2)
+			parts := strings.SplitN(norm, "== affected files ==\n", 2)
 			if len(parts) != 2 {
 				t.Fatalf("missing affected files: %s", out)
 			}
@@ -95,7 +96,7 @@ func TestExploreGovernedDistinctDeclarationRadius(t *testing.T) {
 	if len(parts) != 2 {
 		t.Fatalf("missing affected files: %s", out)
 	}
-	filesBlock := strings.SplitN(parts[1], "== source ==", 2)[0]
+	filesBlock := strings.ReplaceAll(strings.SplitN(parts[1], "== source ==", 2)[0], "\\", "/")
 	for file := range files {
 		if !strings.Contains(filesBlock, file) {
 			t.Errorf("affected files lost distinct authorized declaration %s: %s", file, filesBlock)
@@ -237,7 +238,8 @@ func TestSearchNoMatchQueryClipped(t *testing.T) {
 	if len(out) > 200 {
 		t.Fatalf("echoed query must be clipped (len=%d): %q...", len(out), out[:150])
 	}
-	if !strings.HasSuffix(out, "qqq...") {
+	firstLine := strings.SplitN(out, "\n", 2)[0]
+	if !strings.HasSuffix(firstLine, "qqq...") {
 		t.Fatalf("expected ellipsis-suffixed clip, got: %q", out)
 	}
 }

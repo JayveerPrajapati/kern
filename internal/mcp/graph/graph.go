@@ -596,7 +596,13 @@ func Search(ctx context.Context, ix *index.Index, gvc mcpgov.GovContext, args ma
 		gvc.StampRaw(provenance.SymbolProvenances(ix, searchSymbolNames(matches)))
 	}
 	if len(matches) == 0 {
-		return "no symbols matched: " + clipQuery(query) + staleNote(ix), nil
+		msg := "no symbols matched: " + clipQuery(query) + staleNote(ix)
+		if sugg := exploreSuggestions(ix, query); sugg != "" {
+			msg += "\nDid you mean: " + sugg + " (or try kern_probe / kern_fts_search)"
+		} else {
+			msg += "\nTip: try a shorter token, kern_probe, or kern_fts_search"
+		}
+		return msg, nil
 	}
 	// Clean-miss signal: a nonsense query can return a list of unrelated
 	// fuzzy hits that reads as a valid answer and misleads agents. When NO
