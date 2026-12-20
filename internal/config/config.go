@@ -379,8 +379,36 @@ func splitComma(s string) []string {
 }
 
 // splitColonOrComma is the historical KERN_ROOTS splitter (':' or ',').
+// Windows drive letters ("C:\repo") are not mistaken for a ':' separator:
+// the colon at index start+1 directly after an ASCII letter is preserved.
 func splitColonOrComma(s string) []string {
-	return strings.FieldsFunc(s, func(r rune) bool { return r == ':' || r == ',' })
+	var out []string
+	start := 0
+	flush := func(end int) {
+		if part := strings.TrimSpace(s[start:end]); part != "" {
+			out = append(out, part)
+		}
+		start = end + 1
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == ',' {
+			flush(i)
+			continue
+		}
+		if c == ':' {
+			if i == start+1 && isASCIIAlpha(s[start]) {
+				continue
+			}
+			flush(i)
+		}
+	}
+	flush(len(s))
+	return out
+}
+
+func isASCIIAlpha(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
 }
 
 // ---- registry (drives `kern config`) --------------------------------------

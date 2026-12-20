@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/JayveerPrajapati/kern/internal/auditdiag"
@@ -169,6 +170,9 @@ func TestCheckParitySkipsForeignRepo(t *testing.T) {
 // on a real kern build: matching stubs are ok, a different target version is
 // fail, a missing target is warn, and a non-executable launcher is fail.
 func TestCheckRepoLauncher(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell launcher executable bit check does not apply on Windows")
+	}
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "bin"), 0o755); err != nil {
 		t.Fatal(err)
@@ -482,6 +486,7 @@ func TestCheckPluginSyncDrift(t *testing.T) {
 	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 
 	// No copies installed: no findings (installation is the wiring check's job).
@@ -625,8 +630,9 @@ func TestCheckGuardSwitches(t *testing.T) {
 	if f.Level != "warn" {
 		t.Fatalf("disabled = %+v, want warn", f)
 	}
+	detailNorm := strings.ReplaceAll(f.Detail, "\\", "/")
 	for _, want := range []string{"KERN_DISABLED=1", ".kern/off", "un-audited switch", "exec firewall still enforces"} {
-		if !strings.Contains(f.Detail, want) {
+		if !strings.Contains(detailNorm, want) {
 			t.Errorf("detail missing %q: %s", want, f.Detail)
 		}
 	}
@@ -782,6 +788,9 @@ func TestCheckExecDetectsSIGKILL(t *testing.T) {
 	// killed" instead of the actionable re-sign guidance, because the
 	// ExitCode()==137 check never fires for a direct signal death
 	// (ExitCode is -1; the 137 form only appears shell-wrapped).
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell script SIGKILL check does not apply on Windows")
+	}
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "selfkill")
 	if err := os.WriteFile(bin, []byte("#!/bin/sh\nkill -9 $$\n"), 0o755); err != nil {
@@ -801,6 +810,9 @@ func TestCheckExecDetectsSIGKILL(t *testing.T) {
 // answers initialize passes (with the server name/version in the detail); a
 // stub that only prints usage fails.
 func TestCheckExecMCPInitializeHandshake(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell script stub check does not apply on Windows")
+	}
 	// Load guard: see TestCheckExecDetectsSIGKILL — each subtest spawns
 	// several stub processes; under full-suite parallelism the default 10s
 	// probe deadline can expire mid-handshake.
@@ -1335,6 +1347,7 @@ func TestParentIndexDir(t *testing.T) {
 func TestWiringFindingsNoCursorWarnAfterFreshSetup(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("PATH", "/nonexistent")
 	root := t.TempDir()
@@ -1360,7 +1373,9 @@ func TestWiringFindingsNoCursorWarnAfterFreshSetup(t *testing.T) {
 // or empty sidecar = ok; non-empty = warn with the count + last timestamp.
 func TestCheckAuditDropped(t *testing.T) {
 	t.Run("absent sidecar is ok", func(t *testing.T) {
-		t.Setenv("HOME", t.TempDir())
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		t.Setenv("USERPROFILE", home)
 		if f := auditdiag.AuditDropped(); f.Level != "ok" {
 			t.Fatalf("level = %q, want ok (no sidecar): %s", f.Level, f.Detail)
 		}
@@ -1368,6 +1383,7 @@ func TestCheckAuditDropped(t *testing.T) {
 	t.Run("empty sidecar is ok", func(t *testing.T) {
 		home := t.TempDir()
 		t.Setenv("HOME", home)
+		t.Setenv("USERPROFILE", home)
 		dir := filepath.Join(home, ".kern", "audit")
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
@@ -1382,6 +1398,7 @@ func TestCheckAuditDropped(t *testing.T) {
 	t.Run("non-empty sidecar warns with count and last timestamp", func(t *testing.T) {
 		home := t.TempDir()
 		t.Setenv("HOME", home)
+		t.Setenv("USERPROFILE", home)
 		dir := filepath.Join(home, ".kern", "audit")
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)

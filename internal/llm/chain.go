@@ -23,7 +23,7 @@ func chainTimeout() time.Duration {
 			return time.Duration(secs) * time.Second
 		}
 	}
-	return 30 * time.Second
+	return 10 * time.Second
 }
 
 func chainContext(ctx context.Context) (context.Context, context.CancelFunc) {

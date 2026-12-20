@@ -195,8 +195,8 @@ func TestLogProfileSlugNoPathTraversal(t *testing.T) {
 	if strings.Contains(ns, "..") {
 		t.Fatalf("logNS(\"../../../etc\") = %q: namespace contains '..'", ns)
 	}
-	if ns != "log:etc" {
-		t.Fatalf("logNS(\"../../../etc\") = %q, want %q", ns, "log:etc")
+	if ns != "log-etc" {
+		t.Fatalf("logNS(\"../../../etc\") = %q, want %q", ns, "log-etc")
 	}
 
 	// Every path semcache builds from the namespace must stay under the cache
@@ -225,13 +225,13 @@ func TestLogProfileSlugNoPathTraversal(t *testing.T) {
 	}
 
 	// Mixed separators collapse to single dashes; nothing hostile survives.
-	if got := logNS("a b/c\\d:e"); got != "log:a-b-c-d-e" {
+	if got := logNS("a b/c\\d:e"); got != "log-a-b-c-d-e" {
 		t.Fatalf("logNS(%q) = %q, want slugged form", "a b/c\\d:e", got)
 	}
 	// A profile with no slug-able characters falls back to the default
 	// namespace, so it cannot forge a sibling namespace either.
-	if got := logNS("///..."); got != "log:default" {
-		t.Fatalf("logNS(\"///...\") = %q, want log:default", got)
+	if got := logNS("///..."); got != "log-default" {
+		t.Fatalf("logNS(\"///...\") = %q, want log-default", got)
 	}
 }
 

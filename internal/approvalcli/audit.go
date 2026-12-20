@@ -37,6 +37,9 @@ func runAudit(rest []string) {
 		case "rotate":
 			runAuditRotate(rest[1:])
 			return
+		case "verify":
+			runAuditVerify(rest[1:])
+			return
 		}
 	}
 
@@ -211,7 +214,70 @@ func runAudit(rest []string) {
 	// exited 0, and doctor stayed green). The table above is already printed;
 	// the error line names the repair path.
 	if v := govaudit.CachedChainVerdict(filepath.Join(root, ".kern", "audit")); v.Verified > 0 && v.FirstBroken >= 0 {
-		fatal("audit: chain broken at entry %d of %d — governance records may have been modified (kern audit repair)", v.FirstBroken+1, v.Total)
+		fatal("audit: chain broken at entry %d of %d — governance records may have been modified or written under a different host HMAC key (kern audit repair / kern audit verify --strict --json)", v.FirstBroken+1, v.Total)
+	}
+}
+
+// runAuditVerify runs a deterministic integrity check over the active audit
+// chain. With --json it emits a stable machine-readable report; with --strict
+// it also exits 1 when any entry is unkeyed (plain/legacy) or downgraded, in
+// addition to broken chains.
+func runAuditVerify(rest []string) {
+	strict := false
+	var filtered []string
+	for _, a := range rest {
+		if a == "--strict" {
+			strict = true
+			continue
+		}
+		filtered = append(filtered, a)
+	}
+	f, args := parseFlagsOrDie(filtered)
+	root := projectRoot(f)
+	if f.root == "" && len(args) > 0 {
+		if info, err := os.Stat(args[0]); err == nil && info.IsDir() {
+			root = args[0]
+		}
+	}
+	report := auditChainJSON(root, nil)
+	auditDir := filepath.Join(root, ".kern", "audit")
+	if isDir(auditDir) {
+		l := govaudit.NewAuditLog().
+			WithStore(storage.NewLog(auditDir)).
+			WithLockPath(filepath.Join(auditDir, ".lock")).
+			WithMirror(govaudit.MirrorFor(auditDir))
+		if _, err := l.Replay(); err == nil {
+			tiers := l.ChainTierReport()
+			report["entries_total"] = tiers.Total
+			report["strict"] = strict
+			ok := tiers.Broken == 0
+			if strict {
+				ok = ok && tiers.Unkeyed() == 0 && tiers.Downgraded == 0
+			}
+			report["ok"] = ok
+			if f.json {
+				printJSON(report)
+			} else if ok {
+				fmt.Printf("audit verify: OK (%d entries, %d keyed, %d unkeyed)\n", tiers.Total, tiers.Keyed, tiers.Unkeyed())
+			} else {
+				fmt.Printf("audit verify: FAIL (total=%d broken=%d keyed=%d unkeyed=%d downgraded=%d)\n",
+					tiers.Total, tiers.Broken, tiers.Keyed, tiers.Unkeyed(), tiers.Downgraded)
+				if tiers.Broken > 0 {
+					fmt.Fprintf(os.Stderr, "hint: if this repo is shared across OSes (e.g. Windows + WSL), ensure both hosts use the same audit-chain.key or run `kern audit repair`\n")
+				}
+			}
+			if !ok {
+				os.Exit(1)
+			}
+			return
+		}
+	}
+	report["ok"] = true
+	report["strict"] = strict
+	if f.json {
+		printJSON(report)
+	} else {
+		fmt.Println("audit verify: OK (no audit store)")
 	}
 }
 

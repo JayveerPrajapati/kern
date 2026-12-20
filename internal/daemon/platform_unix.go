@@ -20,3 +20,5 @@ func listenUnix(path string) (net.Listener, error) {
 func detach(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 }
+
+func normalizePath(p string) string { return p }

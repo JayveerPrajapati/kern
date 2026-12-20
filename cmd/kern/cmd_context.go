@@ -61,15 +61,6 @@ func runPack(rest []string) {
 	if f.root == "" && len(args) > 0 {
 		root = args[0]
 	}
-	if f.fix {
-		for _, act := range doctor.Fix(root) {
-			status := "ok"
-			if !act.Applied {
-				status = "warn"
-			}
-			fmt.Fprintf(os.Stderr, "kern doctor --fix [%s] %s: %s\n", status, act.Check, act.Detail)
-		}
-	}
 	tier := code.TierFull
 	if f.fold {
 		tier = code.TierFolded
@@ -305,7 +296,11 @@ func runDoctor(rest []string) int {
 		root = args[0]
 	}
 	if f.fix {
-		for _, act := range doctor.Fix(root) {
+		actions := doctor.Fix(root)
+		if len(actions) == 0 {
+			fmt.Fprintln(os.Stderr, "kern doctor --fix: nothing to repair")
+		}
+		for _, act := range actions {
 			status := "ok"
 			if !act.Applied {
 				status = "warn"

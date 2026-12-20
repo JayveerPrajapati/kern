@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -38,6 +39,9 @@ func Check(root string) Result {
 	}
 	if info.IsDir() {
 		return Result{Check: check, Level: "fail", Detail: "repo launcher ./kern is a directory"}
+	}
+	if runtime.GOOS == "windows" {
+		return Result{Check: check, Level: "ok", Detail: "repo launcher ./kern is a POSIX shim (skipped on Windows)"}
 	}
 	if info.Mode().Perm()&0o111 == 0 {
 		return Result{Check: check, Level: "fail", Detail: "repo launcher ./kern is not executable — run: chmod +x ./kern"}

@@ -1,7 +1,6 @@
 package setup
 
 import (
-	"bytes"
 	"fmt"
 	"os"
 	"os/exec"
@@ -214,13 +213,22 @@ func InstallGlobalGitHooks() error {
 		}
 	}
 
-	// Set git config --global core.hooksPath
-	cmd := exec.Command("git", "config", "--global", "core.hooksPath", hooksDir)
+	// Set git config --global core.hooksPath using forward slashes so Git for
+	// Windows can spawn hooks reliably (backslashes fail on Windows git).
+	gitHooksPath := filepath.ToSlash(hooksDir)
+	cmd := exec.Command("git", "config", "--global", "core.hooksPath", gitHooksPath)
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("failed to set git config --global core.hooksPath %s: %v (%s)", hooksDir, err, string(out))
+		return fmt.Errorf("failed to set git config --global core.hooksPath %s: %v (%s)", gitHooksPath, err, string(out))
 	}
 
 	return nil
+}
+
+// sameHooksPath compares git's configured core.hooksPath against hooksDir
+// ignoring Windows slash direction so both forward-slash and legacy
+// backslash entries match consistently.
+func sameHooksPath(configured, hooksDir string) bool {
+	return filepath.ToSlash(strings.TrimSpace(configured)) == filepath.ToSlash(hooksDir)
 }
 
 // IsGlobalGitHooksInstalled checks whether git's global core.hooksPath is set
@@ -238,7 +246,7 @@ func IsGlobalGitHooksInstalled() (bool, string) {
 	}
 
 	configuredPath := strings.TrimSpace(string(out))
-	if configuredPath != hooksDir {
+	if !sameHooksPath(configuredPath, hooksDir) {
 		return false, fmt.Sprintf("core.hooksPath points to %s (expected %s)", configuredPath, hooksDir)
 	}
 
@@ -282,7 +290,7 @@ func RemoveGlobalGitHooks(dryRun bool) (GlobalGitHooksRemoval, error) {
 		if out, cerr := exec.Command("git", "config", "--global", "core.hooksPath").Output(); cerr == nil {
 			configured := strings.TrimSpace(string(out))
 			switch {
-			case configured == hooksDir:
+			case sameHooksPath(configured, hooksDir):
 				res.UnsetHooksPath = configured
 				if !dryRun {
 					if uerr := UninstallGlobalGitHooks(); uerr != nil {
@@ -328,7 +336,7 @@ func UninstallGlobalGitHooks() error {
 
 	cmd := exec.Command("git", "config", "--global", "core.hooksPath")
 	out, err := cmd.Output()
-	if err == nil && bytes.Equal(bytes.TrimSpace(out), []byte(hooksDir)) {
+	if err == nil && sameHooksPath(string(out), hooksDir) {
 		unsetCmd := exec.Command("git", "config", "--global", "--unset", "core.hooksPath")
 		if unOut, unErr := unsetCmd.CombinedOutput(); unErr != nil {
 			return fmt.Errorf("failed to unset git config --global core.hooksPath: %v (%s)", unErr, string(unOut))

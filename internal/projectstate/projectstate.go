@@ -53,10 +53,25 @@ func Inspect(root string) State {
 	if err != nil {
 		abs = root
 	}
+	home, _ := os.UserHomeDir()
+	cleanHome := ""
+	if home != "" {
+		cleanHome = filepath.Clean(home)
+	}
 	var legacy string
 	var malformedPath string
 	var malformedErr error
 	for {
+		// ~/.kern/ is the user's global config directory, not a project-local
+		// marker; never treat it as opt-in for every subdirectory under HOME.
+		if cleanHome != "" && filepath.Clean(abs) == cleanHome {
+			parent := filepath.Dir(abs)
+			if parent == abs {
+				break
+			}
+			abs = parent
+			continue
+		}
 		config := filepath.Join(abs, ".kern", "config.json")
 		if data, err := os.ReadFile(config); err == nil {
 			managed, perr := allowsGuard(data)

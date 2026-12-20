@@ -49,12 +49,20 @@ func (b TaskBoundary) CheckPath(path string) bool {
 }
 
 // pathMatches reports whether path starts with prefix (treating prefix as a
-// directory prefix or exact match).
+// directory prefix or exact match). Both '/' and '\\' are recognized as
+// separators so Windows paths (scope paths and root-relative index files)
+// match the same boundary rules as POSIX ones.
 func pathMatches(path, prefix string) bool {
 	if path == prefix {
 		return true
 	}
-	if len(path) > len(prefix) && path[:len(prefix)] == prefix && (prefix[len(prefix)-1] == '/' || path[len(prefix)] == '/') {
+	path = strings.ReplaceAll(path, "\\", "/")
+	prefix = strings.ReplaceAll(prefix, "\\", "/")
+	if prefix == "" {
+		return false
+	}
+	if len(path) > len(prefix) && path[:len(prefix)] == prefix &&
+		(prefix[len(prefix)-1] == '/' || path[len(prefix)] == '/') {
 		return true
 	}
 	return false

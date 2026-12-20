@@ -169,7 +169,7 @@ func daemonDispatchState(cmd string, rest []string) (daemon.Response, bool, daem
 		return daemon.Response{}, false, daemonServeState{state: serveInProcess}
 	}
 	root, ok := daemonProjectRoot()
-	if !ok {
+	if !ok || !hasKernStore(root) {
 		return daemon.Response{}, false, daemonServeState{state: serveInProcess}
 	}
 	identity := daemon.BinaryIdentity(version)

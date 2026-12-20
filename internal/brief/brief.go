@@ -351,7 +351,7 @@ func renderProjectMapLimit(p *code.Project, budget, maxFiles int) string {
 		shown++
 	}
 	if shown < len(p.Files) {
-		fmt.Fprintf(&b, "… %d more files — full map via `kern project_map`\n", len(p.Files)-shown)
+		fmt.Fprintf(&b, "… %d more files — full map via `kern project-map`\n", len(p.Files)-shown)
 	}
 	return b.String()
 }
@@ -401,7 +401,7 @@ func renderProjectOverview(p *code.Project) string {
 	if entries := entryPoints(p); len(entries) > 0 {
 		b.WriteString("Entry points: " + strings.Join(entries, ", ") + "\n")
 	}
-	b.WriteString("Full per-file map: kern buddy --map (or kern project_map)\n")
+	b.WriteString("Full per-file map: kern buddy --map (or kern project-map)\n")
 	return b.String()
 }
 
@@ -751,7 +751,7 @@ func compactArchitectureFallback(ix *index.Index, edges int) string {
 	}
 	counts := map[string]int{}
 	for _, s := range ix.Symbols {
-		d := filepath.Dir(s.File)
+		d := filepath.ToSlash(filepath.Dir(s.File))
 		if d == "." {
 			d = "/"
 		}

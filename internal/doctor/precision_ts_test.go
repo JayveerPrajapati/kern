@@ -1,4 +1,4 @@
-//go:build !notreesitter
+//go:build cgo && !notreesitter
 
 package doctor
 
