@@ -21,7 +21,7 @@ func TestGoCompilerBindingsPromotedAliasesAndGenerics(t *testing.T) {
 	}
 	ids := map[string]string{}
 	for _, symbol := range ix.Symbols {
-		ids[symbol.File+":"+symbol.FullName()] = symbol.DeclarationID()
+		ids[filepath.ToSlash(symbol.File)+":"+symbol.FullName()] = symbol.DeclarationID()
 	}
 	for _, owner := range []string{"Local", "Use"} {
 		seen := map[string]bool{}

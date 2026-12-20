@@ -25,7 +25,6 @@ func TestIsTestRejectsDocSymbols(t *testing.T) {
 	}
 	accept := []domain.Symbol{
 		{Name: "TestPublic", Kind: "func", File: "lib_test.go"},
-		{Name: "TestWhatever", Kind: "func", File: "lib.go"}, // Go Test-convention prefix in a code file
 		{Name: "helper", Kind: "func", File: "pkg/util_test.go"},
 	}
 	for _, s := range accept {
@@ -52,11 +51,11 @@ func TestIsTestLanguageAware(t *testing.T) {
 		{Name: "helper", Kind: "func", File: "src/widget.spec.ts"},
 		{Name: "itWorks", Kind: "func", File: "src/widget.spec.js"},
 		{Name: "helper", Kind: "func", File: "src/widget.test.mjs"},
-		// Go convention unchanged.
-		{Name: "TestWhatever", Kind: "func", File: "lib.go"},
+		// Go: only *_test.go files (never production files whose symbol happens to start with Test).
 		{Name: "helper", Kind: "func", File: "pkg/util_test.go"},
 	}
 	reject := []domain.Symbol{
+		{Name: "TestWhatever", Kind: "func", File: "lib.go"},
 		{Name: "run_live", Kind: "func", File: "log_checker/log_checker.py"},
 		{Name: "TestSomething", Kind: "func", File: "log_checker/log_checker.py"}, // Go-style name is not a pytest convention
 		{Name: "helper", Kind: "func", File: "src/widget.ts"},

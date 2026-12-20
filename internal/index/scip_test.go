@@ -75,4 +75,29 @@ func TestImportSCIPJSONAndProtobuf(t *testing.T) {
 	if pbStats.Calls != 1 {
 		t.Fatalf("expected 1 protobuf call edge, got %+v", pbStats)
 	}
+
+	// Binary protobuf SymbolInformation.relationships is field 4 (field 3 is
+	// documentation). A relationship encoded on field 4 must import as an
+	// inheritance edge; field 3 documentation must be ignored.
+	ix2 := &Index{Root: dir}
+	rel := encodeWireBytes(1, []byte("scip-go gomod ex v1 pkg/Base#"))
+	rel = append(rel, encodeWireVarint(3, 1)...) // is_implementation
+	docSym := encodeWireBytes(1, []byte("scip-go gomod ex v1 pkg/Impl#"))
+	docSym = append(docSym, encodeWireBytes(3, []byte("documentation string"))...)
+	docSym = append(docSym, encodeWireBytes(4, rel)...)
+	var bdoc []byte
+	bdoc = append(bdoc, encodeWireBytes(1, []byte("impl.go"))...)
+	bdoc = append(bdoc, encodeWireBytes(3, docSym)...)
+	bpb := encodeWireBytes(2, bdoc)
+	bpbPath := filepath.Join(dir, "relations.scip")
+	if err := os.WriteFile(bpbPath, bpb, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	relStats, err := ImportSCIP(ix2, bpbPath)
+	if err != nil {
+		t.Fatalf("ImportSCIP protobuf relationships: %v", err)
+	}
+	if relStats.Inherits != 1 || len(ix2.Inherits["Impl"]) != 1 || ix2.Inherits["Impl"][0] != "implements:Base" {
+		t.Fatalf("protobuf relationships field 4 not imported: stats=%+v inherits=%v", relStats, ix2.Inherits)
+	}
 }

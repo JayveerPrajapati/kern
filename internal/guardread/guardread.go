@@ -54,7 +54,7 @@ var readCMDs = map[string]bool{
 
 var readOnlyGit = map[string]bool{
 	"status": true, "log": true, "rev-parse": true, "diff": true, "show": true,
-	"branch": true, "remote": true, "add": true, "commit": true,
+	"branch": true, "tag": true, "remote": true, "add": true, "commit": true,
 	"shortlog": true, "rev-list": true, "describe": true, "merge-base": true,
 }
 
@@ -63,6 +63,7 @@ var gitLogPatchFlags = map[string]bool{"-p": true, "--patch": true, "-u": true, 
 var trivialCMDs = map[string]bool{
 	"pwd": true, "date": true, "whoami": true, "true": true, "echo": true,
 	"ls": true, "which": true, "wc": true, "cd": true,
+	"nproc": true, "uname": true, "ps": true,
 }
 
 // ShellWrapperCMDs are the shell wrappers whose `-c` payload is classified as
@@ -189,6 +190,8 @@ func IsSimpleCommand(cmd string) bool {
 				}
 			}
 			return true
+		case "tag":
+			return isReadOnlyGitTag(rest)
 		case "remote":
 			if len(rest) == 0 {
 				return true
@@ -231,6 +234,39 @@ func gitBranchListFlag(a string) bool {
 		return true
 	}
 	return false
+}
+
+// isReadOnlyGitTag allows listing/querying tags (`git tag`, `git tag -l`,
+// `git tag --sort=-v:refname`, `git tag --contains HEAD`) and rejects any
+// mutating form (`-d`, `-a`, `-s`, `-f`, `-m`, or creating a new tag name).
+func isReadOnlyGitTag(args []string) bool {
+	if len(args) == 0 {
+		return true
+	}
+	sawListFlag := false
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "-l" || a == "--list" || a == "-v" || a == "--verify":
+			sawListFlag = true
+		case a == "--sort" || a == "--contains" || a == "--no-contains" || a == "--merged" || a == "--no-merged" || a == "--points-at" || a == "--format" || a == "-n":
+			sawListFlag = true
+			i++ // skip flag value
+		case strings.HasPrefix(a, "--sort=") || strings.HasPrefix(a, "--contains=") ||
+			strings.HasPrefix(a, "--no-contains=") || strings.HasPrefix(a, "--merged=") ||
+			strings.HasPrefix(a, "--no-merged=") || strings.HasPrefix(a, "--points-at=") ||
+			strings.HasPrefix(a, "--format=") || strings.HasPrefix(a, "-n"):
+			sawListFlag = true
+		case strings.HasPrefix(a, "-"):
+			return false
+		default:
+			// A bare positional argument without a list flag creates a tag.
+			if !sawListFlag {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // isReadOnlyCompanion mirrors the plugin's: a segment that may legally co-head

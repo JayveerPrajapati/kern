@@ -148,7 +148,8 @@ func DiscoverSubrepos(root string) []Repo {
 	seen := make(map[string]bool)
 
 	// Check if root itself is a repo
-	if isRepoDir(absRoot) {
+	rootIsRepo := isRepoDir(absRoot)
+	if rootIsRepo {
 		name := filepath.Base(absRoot)
 		repos = append(repos, Repo{Name: name, Root: absRoot, Added: time.Now().Format(time.RFC3339)})
 		seen[absRoot] = true
@@ -184,7 +185,7 @@ func DiscoverSubrepos(root string) []Repo {
 			return filepath.SkipDir
 		}
 
-		if isRepoDir(path) && !seen[path] {
+		if isSubrepoDir(path, rootIsRepo) && !seen[path] {
 			seen[path] = true
 			repoName := filepath.Base(path)
 			repos = append(repos, Repo{
@@ -199,6 +200,27 @@ func DiscoverSubrepos(root string) []Repo {
 	})
 
 	return repos
+}
+
+// isSubrepoDir requires an explicit VCS/module boundary for subdirectories
+// inside an existing repo so stray nested `.kern/` dirs (e.g. from running a
+// command or test under `internal/mcp`) are never misdetected as subprojects.
+func isSubrepoDir(path string, parentIsRepo bool) bool {
+	if !parentIsRepo {
+		return isRepoDir(path)
+	}
+	gitPath := filepath.Join(path, ".git")
+	if st, err := os.Stat(gitPath); err == nil {
+		if st.IsDir() || st.Mode().IsRegular() {
+			return true
+		}
+	}
+	for _, m := range []string{"go.mod", "pom.xml", "package.json", "Cargo.toml", "pyproject.toml", "build.gradle"} {
+		if _, err := os.Stat(filepath.Join(path, m)); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 func isRepoDir(path string) bool {

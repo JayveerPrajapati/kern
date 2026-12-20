@@ -135,7 +135,7 @@ func PathSuffix(file, prefix string) bool {
 		return true
 	}
 	segs := strings.Split(prefix, "/")
-	fsegs := strings.Split(strings.Trim(filepath.Dir(file), "/"), "/")
+	fsegs := strings.Split(strings.Trim(filepath.ToSlash(filepath.Dir(file)), "/"), "/")
 	if len(fsegs) < len(segs) {
 		return false
 	}
@@ -159,7 +159,7 @@ func PathContains(file, prefix string) bool {
 	if len(segs) == 0 || segs[0] == "" {
 		return false
 	}
-	fsegs := strings.Split(strings.Trim(filepath.Dir(file), "/"), "/")
+	fsegs := strings.Split(strings.Trim(filepath.ToSlash(filepath.Dir(file)), "/"), "/")
 	for start := 0; start+len(segs) <= len(fsegs); start++ {
 		ok := true
 		for i, s := range segs {

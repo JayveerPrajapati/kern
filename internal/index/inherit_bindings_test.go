@@ -1,6 +1,7 @@
 package index
 
 import (
+	"path/filepath"
 	"reflect"
 	"sync"
 	"testing"
@@ -66,7 +67,7 @@ func TestInheritBindingsUseDeclarationIdentity(t *testing.T) {
 		switch from.Name {
 		case "Cat":
 			cat = true
-			if edge.Resolution != "resolved" || to.File != "a/animal.ts" {
+			if edge.Resolution != "resolved" || filepath.ToSlash(to.File) != "a/animal.ts" {
 				t.Errorf("Cat did not bind to the imported Animal: %+v -> %+v", edge, to)
 			}
 		case "Dog":

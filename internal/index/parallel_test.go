@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -121,6 +122,9 @@ func TestBuildParallelSkipSemantics(t *testing.T) {
 	}
 	// A broken symlink: unreadable, must be skipped by both builds.
 	if err := os.Symlink(filepath.Join(dir, "does-not-exist.go"), filepath.Join(dir, "unreadable.go")); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("symlink requires privilege on Windows: %v", err)
+		}
 		t.Fatal(err)
 	}
 	// An oversized file (larger than the adaptive maxFileBytes limit resolved

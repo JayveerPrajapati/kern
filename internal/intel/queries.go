@@ -171,7 +171,7 @@ func (g *Graph) initIndex() {
 				continue
 			}
 			if strings.HasPrefix(n.ID, "decl:") {
-				g.nodePkg[n.ID] = filepath.Dir(n.Symbol.File)
+				g.nodePkg[n.ID] = filepath.ToSlash(filepath.Dir(n.Symbol.File))
 				continue
 			}
 			// Node IDs are "<pkg>.<Qualified>" (package-scoped); stripping the
@@ -1429,8 +1429,18 @@ func isTest(s *domain.Symbol) bool {
 			}
 		}
 		return false
+	case strings.HasSuffix(file, ".go"):
+		return strings.HasSuffix(file, "_test.go")
+	case strings.HasSuffix(file, ".java"):
+		base := filepath.Base(file)
+		return strings.HasSuffix(base, "Test.java") || strings.HasSuffix(base, "Tests.java")
+	case strings.HasSuffix(file, ".rb"):
+		lower := strings.ToLower(file)
+		return strings.HasSuffix(lower, "_spec.rb") || strings.HasSuffix(lower, "_test.rb")
+	case strings.HasSuffix(file, ".rs"):
+		return strings.HasPrefix(name, "test_") || strings.Contains(strings.ToLower(file), "/tests/") || strings.Contains(strings.ToLower(file), "\\tests\\")
 	default:
-		return strings.HasPrefix(name, "Test") || strings.Contains(file, "_test.go")
+		return strings.Contains(file, "_test.") || strings.Contains(file, ".test.") || strings.Contains(file, ".spec.")
 	}
 }
 

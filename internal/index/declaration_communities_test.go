@@ -1,6 +1,7 @@
 package index
 
 import (
+	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -17,7 +18,7 @@ func TestDeclarationCommunitiesKeepSameNamedDeclarationsApart(t *testing.T) {
 	}
 	ids := map[string]string{}
 	for _, symbol := range ix.Symbols {
-		ids[symbol.File+":"+symbol.Name] = symbol.DeclarationID()
+		ids[filepath.ToSlash(symbol.File)+":"+symbol.Name] = symbol.DeclarationID()
 	}
 	labels := ix.DeclarationCommunities()
 	one, helperA, two, helperB := labels[ids["a/a.go:One"]], labels[ids["a/a.go:helper"]], labels[ids["b/b.go:Two"]], labels[ids["b/b.go:helper"]]

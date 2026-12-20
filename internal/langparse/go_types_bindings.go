@@ -61,7 +61,9 @@ func BindGoTypes(root string, symbols []Symbol, fileHashes map[string]string, ca
 			}
 			rel = filepath.ToSlash(rel)
 			if _, indexed := fileHashes[rel]; !indexed {
-				continue
+				if _, ok := fileHashes[filepath.FromSlash(rel)]; !ok {
+					continue
+				}
 			}
 			files[file] = rel
 			for _, declaration := range file.Decls {
@@ -189,7 +191,7 @@ func BindGoTypes(root string, symbols []Symbol, fileHashes map[string]string, ca
 	for owner, byFile := range replacements {
 		var merged []CallEdge
 		for _, edge := range calls[owner] {
-			if _, replaced := byFile[edge.SourceFile]; !replaced || edge.Synth != "" {
+			if _, replaced := byFile[filepath.ToSlash(edge.SourceFile)]; !replaced || edge.Synth != "" {
 				merged = append(merged, edge)
 			}
 		}

@@ -35,6 +35,9 @@ func TestTreeOIDUnreadableFileFailsClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = os.Chmod(locked, 0o644) }() // temp dir cleanup
+	if _, err := os.ReadFile(locked); err == nil {
+		t.Skip("chmod 0000 does not prevent reads on this OS/filesystem")
+	}
 
 	if oid := treeOID(dir); oid != "" {
 		t.Fatalf("treeOID must fail closed (\"\") when a worktree file is unreadable; got an OID computed without it: %q", oid)

@@ -2,6 +2,7 @@ package index
 
 import (
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -274,7 +275,16 @@ func (ix *Index) FindSymbol(name string) (Symbol, bool) {
 // tool-generated at index time (path convention or a "Code generated" banner
 // in its head). It is a ranking hint, not a hard claim.
 func (ix *Index) IsGenerated(rel string) bool {
-	return ix.GeneratedFiles != nil && ix.GeneratedFiles[rel]
+	if ix.GeneratedFiles == nil {
+		return false
+	}
+	if ix.GeneratedFiles[rel] {
+		return true
+	}
+	if alt := filepath.FromSlash(rel); alt != rel && ix.GeneratedFiles[alt] {
+		return true
+	}
+	return false
 }
 
 // ResolveName finds a definition for a call target. Exact matches win; a

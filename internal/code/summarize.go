@@ -168,7 +168,7 @@ func Summarize(path string, content []byte, maxSymbols int) Summary {
 		if lang == "go" {
 			if m := goBlockOpenRE.FindStringSubmatch(trimmed); m != nil {
 				blockKind = m[1]
-				// Fall through: the pattern loop records the block opener itself.
+				continue
 			}
 		}
 		for _, p := range patterns[lang] {
@@ -186,7 +186,13 @@ func Summarize(path string, content []byte, maxSymbols int) Summary {
 					} else if strings.Contains(trimmed, "class") || strings.Contains(trimmed, "struct") || strings.Contains(trimmed, "type") {
 						kind = "type"
 					}
-					sum.Symbols = append(sum.Symbols, Symbol{Kind: kind, Name: m[1], Line: i + 1, Params: paramSnippet(line)})
+					name := m[1]
+					if lang == "go" && kind == "func" && strings.HasPrefix(trimmed, "func (") {
+						if recv := goReceiverType(trimmed); recv != "" {
+							name = recv + "." + name
+						}
+					}
+					sum.Symbols = append(sum.Symbols, Symbol{Kind: kind, Name: name, Line: i + 1, Params: paramSnippet(line)})
 				}
 				break
 			}
@@ -203,6 +209,28 @@ func Summarize(path string, content []byte, maxSymbols int) Summary {
 		return sum.Symbols[a].Line < sum.Symbols[b].Line
 	})
 	return sum
+}
+
+// goReceiverType extracts the receiver type name (without pointer '*') from
+// a Go method signature like `func (c *Client) IndexDelta(...)`.
+func goReceiverType(sig string) string {
+	rest, ok := strings.CutPrefix(sig, "func (")
+	if !ok {
+		return ""
+	}
+	end := strings.IndexByte(rest, ')')
+	if end < 0 {
+		return ""
+	}
+	fields := strings.Fields(rest[:end])
+	if len(fields) == 0 {
+		return ""
+	}
+	typ := strings.TrimPrefix(fields[len(fields)-1], "*")
+	if i := strings.IndexByte(typ, '['); i >= 0 {
+		typ = typ[:i]
+	}
+	return typ
 }
 
 // Render renders a summary as compact text for agent consumption.

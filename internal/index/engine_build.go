@@ -126,6 +126,7 @@ func BuildWithOptions(root string, opts ...BuildOption) (*Index, error) {
 		return nil, err
 	}
 	ix.reusedResults = int(cfg.reused.Load())
+	mergeAccelDelta(ix)
 	ix.BuildStats = BuildStats{
 		Kind:    "build",
 		Ms:      time.Since(start).Milliseconds(),

@@ -1,6 +1,7 @@
 package intel
 
 import (
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -36,7 +37,7 @@ func TestCommunityReportsKeepDeclarationsSeparate(t *testing.T) {
 		t.Fatalf("ambiguous query selected a community: %v", members)
 	}
 	for _, symbol := range ix.Symbols {
-		if symbol.Name == "helper" && symbol.File == "a/a.go" {
+		if symbol.Name == "helper" && filepath.ToSlash(symbol.File) == "a/a.go" {
 			members := graphCommunityMembers(ix, symbol.DeclarationID())
 			if !reflect.DeepEqual(members, []string{"One", "a.helper"}) {
 				t.Fatalf("wrong declaration community: %v", members)
@@ -46,9 +47,12 @@ func TestCommunityReportsKeepDeclarationsSeparate(t *testing.T) {
 	ix.Communities = map[string]string{"helper": "wrong"}
 	var symbols []index.Symbol
 	for _, symbol := range ix.Symbols {
-		if symbol.File == "a/a.go" {
+		if filepath.ToSlash(symbol.File) == "a/a.go" {
 			symbols = append(symbols, symbol)
 		}
+	}
+	if len(symbols) == 0 {
+		t.Fatal("expected symbols in a/a.go")
 	}
 	frontmatter := obsidianFrontmatter(ix, "a", symbols)
 	label := ix.DeclarationCommunities()[symbols[0].DeclarationID()]

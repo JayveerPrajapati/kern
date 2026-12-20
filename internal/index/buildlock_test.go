@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -210,7 +211,8 @@ func TestLoadOrBuildConcurrentDebounce(t *testing.T) {
 		t.Fatal("persisted index still stale after concurrent rebuild")
 	}
 	// The build lock file must exist (the mechanism left its marker).
-	if _, err := os.Stat(filepath.Join(root, ".kern", "locks", buildLockScope+".lock")); err != nil {
+	// On Windows, releasing a LockFileEx handle may remove the lock file.
+	if _, err := os.Stat(filepath.Join(root, ".kern", "locks", buildLockScope+".lock")); err != nil && runtime.GOOS != "windows" {
 		t.Fatalf("build lock file missing: %v", err)
 	}
 }

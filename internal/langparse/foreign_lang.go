@@ -532,11 +532,32 @@ func ExtractForeignRegex(rel string, src []byte, lang string) ([]Symbol, map[str
 				if lang == "java" {
 					lt = collectJavaLocalTypes(f, i, bodyEnd, spec)
 				}
+				fullName := sym.FullName()
 				for j := i; j < bodyEnd && j < n; j++ {
+					before := len(calls[fullName])
 					if lt != nil {
-						scanCallsResolved(f, j, sym.FullName(), calls, spec, lt)
+						scanCallsResolved(f, j, fullName, calls, spec, lt)
 					} else {
-						scanCalls(f, j, sym.FullName(), calls, spec)
+						scanCalls(f, j, fullName, calls, spec)
+					}
+					// On the declaration line itself, callRe matches the
+					// method's own signature (e.g. `def helper_rb(x)` or
+					// `int helperJava(int x)`). scanCallsInner only skips
+					// full == fullName, which misses bare method names when
+					// fullName carries a receiver prefix.
+					if j == i && len(calls[fullName]) > before {
+						kept := calls[fullName][:before]
+						for _, edge := range calls[fullName][before:] {
+							if edge.Target == sym.Name {
+								continue
+							}
+							kept = append(kept, edge)
+						}
+						if len(kept) == 0 {
+							delete(calls, fullName)
+						} else {
+							calls[fullName] = kept
+						}
 					}
 				}
 			}
@@ -547,6 +568,9 @@ func ExtractForeignRegex(rel string, src []byte, lang string) ([]Symbol, map[str
 	}
 
 	syms = append(syms, extractEntries(f, spec, types, syms, rel, lang)...)
+	if lang == "shell" {
+		scanShellCalls(f, syms, calls, spec)
+	}
 	dedupeCalls(calls)
 	pkg := &Pkg{
 		Name:    filepath.Base(filepath.Dir(rel)),
@@ -867,6 +891,54 @@ func scanCallsInner(f *ffile, i int, owner string, calls map[string][]CallEdge, 
 		// inside strings/edge cases, and callees are never type-resolved
 		// except through the Java local-types tier. MEDIUM either way.
 		calls[owner] = append(calls[owner], CallEdge{Target: full, Confidence: ConfidenceMedium})
+	}
+}
+
+// scanShellCalls extracts bare-command invocations of shell functions defined
+// in the same file (shell calls omit parentheses, so callRe misses them).
+func scanShellCalls(f *ffile, syms []Symbol, calls map[string][]CallEdge, spec *langSpec) {
+	known := map[string]bool{}
+	for _, s := range syms {
+		if s.Kind == "func" && s.Name != "" {
+			known[s.Name] = true
+		}
+	}
+	if len(known) == 0 {
+		return
+	}
+	for _, s := range syms {
+		if s.Kind != "func" || s.Line <= 0 || s.End <= s.Line {
+			continue
+		}
+		owner := s.FullName()
+		for j := s.Line; j < s.End && j < len(f.clean); j++ {
+			trimmed := strings.TrimSpace(f.lines[j])
+			if trimmed == "" || f.com[j] || strings.HasPrefix(trimmed, "#") {
+				continue
+			}
+			// Split on shell command separators so `a; helper_sh`, `x | helper_sh`,
+			// `$(helper_sh)` and `if helper_sh; then` all surface the command token.
+			line := f.clean[j]
+			fields := strings.FieldsFunc(line, func(r rune) bool {
+				return r == ';' || r == '|' || r == '&' || r == '(' || r == ')' || r == '`' || r == '{' || r == '}'
+			})
+			for _, seg := range fields {
+				toks := strings.Fields(seg)
+				if len(toks) == 0 {
+					continue
+				}
+				cmd := toks[0]
+				// Skip leading shell control keywords (e.g. `if helper_sh`).
+				for len(toks) > 1 && (cmd == "if" || cmd == "elif" || cmd == "then" || cmd == "else" || cmd == "do" || cmd == "while" || cmd == "until" || cmd == "!" || cmd == "exec") {
+					toks = toks[1:]
+					cmd = toks[0]
+				}
+				if cmd == s.Name || cmd == owner || spec.kw[cmd] || !known[cmd] {
+					continue
+				}
+				calls[owner] = append(calls[owner], CallEdge{Target: cmd, Confidence: ConfidenceMedium})
+			}
+		}
 	}
 }
 

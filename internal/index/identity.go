@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -374,7 +375,10 @@ func aggregateHash(fileHashes map[string]string) string {
 // or git is unavailable. Callers on a hot path use this first and only pay
 // for the full staging form when they truly need a decisive OID.
 func treeOIDFast(root string) string {
-	if !isGitWorktree(root) {
+	// On Windows, git status --porcelain relies on stat cache where an
+	// O_TRUNC + Chtimes same-size edit preserves CreationTime, LastWriteTime,
+	// and size; fall through to the throwaway-index content hash.
+	if runtime.GOOS == "windows" || !isGitWorktree(root) {
 		return ""
 	}
 	if out, err := runGit(root, "status", "--porcelain", "--", ".", ":(exclude).kern", ":(exclude).kern/**", ":(exclude).blueprint", ":(exclude).blueprint/**"); err == nil && out == "" {

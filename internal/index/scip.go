@@ -366,7 +366,7 @@ func decodeSCIPSymbolInfo(data []byte) (scipSymbolInfo, error) {
 			switch fieldNum {
 			case 1:
 				si.Symbol = string(val)
-			case 3: // relationships
+			case 4: // relationships (field 3 is documentation; field 4 is relationships)
 				rel, err := decodeSCIPRelationship(val)
 				if err != nil {
 					return si, err

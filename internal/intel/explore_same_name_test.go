@@ -1,6 +1,7 @@
 package intel
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -80,7 +81,7 @@ func TestExploreSameNameFuncsDoNotMerge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasSuffix(rep.Definition.File, "a/auth.go") {
+	if !strings.HasSuffix(filepath.ToSlash(rep.Definition.File), "a/auth.go") {
 		t.Fatalf("explore Shared resolved to %s; want the a/auth.go core", rep.Definition.File)
 	}
 	// (a) callers do not merge; no self-caller; no cross-package bare edge.
@@ -96,12 +97,12 @@ func TestExploreSameNameFuncsDoNotMerge(t *testing.T) {
 	}
 	// The wrapper caller must render at the wrapper's own definition (rule 3),
 	// never at the core (which would look like a self-caller).
-	if loc := rep.CallerLocs["Shared"]; !strings.Contains(loc, "b/b.go") {
+	if loc := rep.CallerLocs["Shared"]; !strings.Contains(filepath.ToSlash(loc), "b/b.go") {
 		t.Errorf("wrapper caller location = %q; want b/b.go (not a self-caller)", loc)
 	}
 	// (c) qualified same-package target still attributed: Caller is present
 	// above; its location must resolve to the c package.
-	if loc := rep.CallerLocs["Caller"]; !strings.Contains(loc, "c/c.go") {
+	if loc := rep.CallerLocs["Caller"]; !strings.Contains(filepath.ToSlash(loc), "c/c.go") {
 		t.Errorf("qualified caller location = %q; want c/c.go", loc)
 	}
 	// Callee side: the wrapper's callees must not leak into the core.
@@ -147,7 +148,7 @@ func TestExploreUnambiguousKeepsBareEdges(t *testing.T) {
 			t.Errorf("explore Unique callers missing %q: %v", want, rep.Callers)
 		}
 	}
-	if loc := rep.CallerLocs["UsesUnique"]; !strings.Contains(loc, "c/c.go") {
+	if loc := rep.CallerLocs["UsesUnique"]; !strings.Contains(filepath.ToSlash(loc), "c/c.go") {
 		t.Errorf("UsesUnique caller location = %q; want c/c.go", loc)
 	}
 }

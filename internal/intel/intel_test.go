@@ -120,7 +120,7 @@ func TestAffectedFilesExcludesDocFiles(t *testing.T) {
 	}
 	found := false
 	for _, f := range files {
-		if f == "lib/lib.go" {
+		if filepath.ToSlash(f) == "lib/lib.go" {
 			found = true
 		}
 	}

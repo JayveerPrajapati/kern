@@ -43,6 +43,9 @@ type ExploreReport struct {
 	BlastRadius    []string             `json:"blast_radius"`
 	BlastSymbols   []index.Symbol       `json:"-"`
 	BlastFiles     []string             `json:"blast_files"`
+	BlastDepth     int                  `json:"blast_depth,omitempty"`
+	BlastCap       int                  `json:"blast_cap,omitempty"`
+	BlastTruncated bool                 `json:"blast_truncated,omitempty"`
 	NearestDepth   map[string]int       `json:"nearest_depth,omitempty"`
 	StaleBanner    string               `json:"stale_banner,omitempty"`
 	Stats          *tokstats.TokenStats `json:"stats,omitempty"`
@@ -298,6 +301,9 @@ func ExploreBudgeted(ix *index.Index, symbol string, depth, maxNodes int, minCon
 
 	radius, radiusSyms, dist, _ := blastRadiusWalk(ix, []string{resolved}, false, maxNodes, *d)
 	rep.NearestDepth = dist
+	rep.BlastDepth = depth
+	rep.BlastCap = maxNodes
+	rep.BlastTruncated = maxNodes > 0 && len(radius) >= maxNodes
 
 	if depth > 0 {
 		var capped []string
