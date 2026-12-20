@@ -2,6 +2,7 @@ package intel
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -87,7 +88,7 @@ func TestRenderNearIsTree(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := RenderNear(ix, nodes)
-	if !strings.Contains(out, "Public") || !strings.Contains(out, "lib/lib.go") {
+	if !strings.Contains(out, "Public") || !strings.Contains(out, filepath.Join("lib", "lib.go")) {
 		t.Errorf("render should carry the root and file:line, got:\n%s", out)
 	}
 	if !strings.Contains(out, "↑") || !strings.Contains(out, "↓") {

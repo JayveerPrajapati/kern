@@ -1,6 +1,7 @@
 package intel
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -40,7 +41,7 @@ func TestExploreCombinesSourceCallFlowBlastRadius(t *testing.T) {
 	if !contains(rep.BlastRadius, "Caller") {
 		t.Errorf("blast radius missing Caller: %v", rep.BlastRadius)
 	}
-	if !contains(rep.BlastFiles, "client/client.go") {
+	if !contains(rep.BlastFiles, filepath.Join("client", "client.go")) {
 		t.Errorf("blast files missing client/client.go: %v", rep.BlastFiles)
 	}
 }
@@ -115,7 +116,7 @@ func TestExploreCallerLocs(t *testing.T) {
 	// Renderer appends " — file:line" to each caller row, and the callees
 	// section stays location-free (blast radius + callees unchanged).
 	out := RenderExplore(rep)
-	if !strings.Contains(out, " — client/client.go:") {
+	if !strings.Contains(out, " — "+filepath.Join("client", "client.go")+":") {
 		t.Errorf("render missing caller location:\n%s", out)
 	}
 	if strings.Contains(out, "inner [EXTRACTED] —") {

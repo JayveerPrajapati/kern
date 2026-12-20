@@ -34,7 +34,7 @@ func TestForeignNamedAndNamespaceBindings(t *testing.T) {
 				nodes[node.ID] = node
 			}
 			for _, edge := range graph.Edges {
-				if nodes[edge.To].File != "lib/core"+fixture.extension {
+				if filepath.ToSlash(nodes[edge.To].File) != "lib/core"+fixture.extension {
 					t.Fatalf("alias bound to unrelated module: %+v", edge)
 				}
 			}
@@ -160,7 +160,7 @@ func TestGoAliasAndQualifiedReceiverBindings(t *testing.T) {
 		nodes[node.ID] = node
 	}
 	for _, edge := range graph.Edges {
-		if edge.Resolution != "resolved" || nodes[edge.To].File != "lib/lib.go" {
+		if edge.Resolution != "resolved" || filepath.ToSlash(nodes[edge.To].File) != "lib/lib.go" {
 			t.Fatalf("imported receiver bound to local homonym: %+v", edge)
 		}
 	}

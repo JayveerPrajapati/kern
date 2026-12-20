@@ -6,9 +6,18 @@ import (
 	"github.com/JayveerPrajapati/kern/internal/index"
 )
 
+// maxPPRNeighborhood bounds the seeded PersonalizedPageRank subgraph so a
+// ranked search on a large repository never walks the entire call graph on
+// every query. Seeds + their bidirectional neighbors are expanded breadth-first
+// until the cap; ranking signal beyond the cap falls back to lexical order.
+const maxPPRNeighborhood = 512
+
 // PersonalizedPageRank computes a graph-centrality score for symbols in ix
-// biased toward seeds. When seeds is empty, it computes uniform PageRank over
-// the call and inheritance graph.
+// biased toward seeds. With non-empty seeds the walk is bounded to a
+// bidirectional neighborhood of the seeds (at most maxPPRNeighborhood nodes),
+// keeping per-query cost proportional to the seed neighborhood instead of the
+// whole repository. With empty seeds it computes uniform PageRank over the
+// full call and inheritance graph.
 func PersonalizedPageRank(ix *index.Index, seeds []string, damping float64, iterations int) map[string]float64 {
 	if ix == nil || len(ix.Symbols) == 0 {
 		return nil
@@ -20,13 +29,71 @@ func PersonalizedPageRank(ix *index.Index, seeds []string, damping float64, iter
 		iterations = 15
 	}
 
-	nodes := make([]string, 0, len(ix.Symbols))
-	nodeSet := make(map[string]bool, len(ix.Symbols))
-	for _, s := range ix.Symbols {
-		fn := s.FullName()
-		if !nodeSet[fn] {
-			nodeSet[fn] = true
-			nodes = append(nodes, fn)
+	// Validate seeds against the index (FindSymbol is O(1) through the cached
+	// symbol table) so a miss cannot allocate a full-graph map.
+	seenSeed := make(map[string]bool, len(seeds))
+	validSeeds := make([]string, 0, len(seeds))
+	for _, s := range seeds {
+		if s == "" || seenSeed[s] {
+			continue
+		}
+		if _, ok := ix.FindSymbol(s); !ok {
+			continue
+		}
+		seenSeed[s] = true
+		validSeeds = append(validSeeds, s)
+	}
+	if len(seeds) > 0 && len(validSeeds) == 0 {
+		return nil
+	}
+
+	nodeSet := make(map[string]bool)
+	var nodes []string
+	if len(validSeeds) == 0 {
+		for _, s := range ix.Symbols {
+			fn := s.FullName()
+			if !nodeSet[fn] {
+				nodeSet[fn] = true
+				nodes = append(nodes, fn)
+			}
+		}
+	} else {
+		nodes = append(nodes, validSeeds...)
+		for _, s := range validSeeds {
+			nodeSet[s] = true
+		}
+		for head := 0; head < len(nodes); head++ {
+			if len(nodes) >= maxPPRNeighborhood {
+				break
+			}
+			u := nodes[head]
+			for _, e := range ix.Calls[u] {
+				if len(nodes) >= maxPPRNeighborhood {
+					break
+				}
+				v := e.Target
+				if v == "" || nodeSet[v] {
+					continue
+				}
+				if _, ok := ix.FindSymbol(v); !ok {
+					continue
+				}
+				nodeSet[v] = true
+				nodes = append(nodes, v)
+			}
+			for _, c := range ix.Callers[u] {
+				if len(nodes) >= maxPPRNeighborhood {
+					break
+				}
+				if c == "" || nodeSet[c] {
+					continue
+				}
+				if _, ok := ix.FindSymbol(c); !ok {
+					continue
+				}
+				nodeSet[c] = true
+				nodes = append(nodes, c)
+			}
 		}
 	}
 	n := len(nodes)
@@ -49,21 +116,17 @@ func PersonalizedPageRank(ix *index.Index, seeds []string, damping float64, iter
 	}
 
 	personal := make(map[string]float64, n)
-	seedHits := 0
-	for _, s := range seeds {
-		if nodeSet[s] {
-			personal[s] += 1.0
-			seedHits++
-		}
-	}
-	if seedHits == 0 {
+	if len(validSeeds) == 0 {
 		uniform := 1.0 / float64(n)
 		for _, u := range nodes {
 			personal[u] = uniform
 		}
 	} else {
+		for _, s := range validSeeds {
+			personal[s] += 1.0
+		}
 		for k := range personal {
-			personal[k] /= float64(seedHits)
+			personal[k] /= float64(len(validSeeds))
 		}
 	}
 

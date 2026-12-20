@@ -1,6 +1,7 @@
 package index
 
 import (
+	"path/filepath"
 	"reflect"
 	"testing"
 )
@@ -32,7 +33,7 @@ func TestModuleExportsRespectVisibility(t *testing.T) {
 			for _, edge := range graph.Edges {
 				name, exported := want[edge.Reference]
 				if exported {
-					if edge.Resolution != "resolved" || byID[edge.To].Name != name || byID[edge.To].File != "lib/core."+extension {
+					if edge.Resolution != "resolved" || byID[edge.To].Name != name || filepath.ToSlash(byID[edge.To].File) != "lib/core."+extension {
 						t.Errorf("export alias bound incorrectly: %+v -> %+v", edge, byID[edge.To])
 					}
 				} else if edge.Resolution != "unresolved" || len(byID[edge.To].Candidates) != 0 {
@@ -103,7 +104,7 @@ func TestLocalImportedReexportsAndBarrelVisibility(t *testing.T) {
 		byID[node.ID] = node
 	}
 	for _, edge := range graph.Edges {
-		if edge.Resolution == "resolved" && byID[edge.To].File != "lib/origin.ts" {
+		if edge.Resolution == "resolved" && filepath.ToSlash(byID[edge.To].File) != "lib/origin.ts" {
 			t.Errorf("barrel selected a wrong declaration: %+v", edge)
 		}
 	}
@@ -135,7 +136,7 @@ func TestDefaultAndReexportBindings(t *testing.T) {
 	want := map[string]int{"lib/core.ts": 2, "lib/impl.ts": 1, "lib/star.ts": 1}
 	got := map[string]int{}
 	for _, edge := range graph.Edges {
-		got[files[edge.To].File]++
+		got[filepath.ToSlash(files[edge.To].File)]++
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("calls bound to %v, want %v", got, want)
@@ -146,7 +147,7 @@ func TestDefaultAndReexportBindings(t *testing.T) {
 		byID[node.ID] = node
 	}
 	for _, edge := range edges {
-		if byID[edge.From].Name == "Child" && (edge.Resolution != "resolved" || byID[edge.To].File != "lib/base.ts") {
+		if byID[edge.From].Name == "Child" && (edge.Resolution != "resolved" || filepath.ToSlash(byID[edge.To].File) != "lib/base.ts") {
 			t.Fatalf("default-imported base did not bind: %+v -> %+v", edge, byID[edge.To])
 		}
 	}

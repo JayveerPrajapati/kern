@@ -1,6 +1,7 @@
 package index
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -64,8 +65,9 @@ func append(n int) int { return n }
 }
 
 func symbolInFile(ix *Index, name, fileSuffix string) (Symbol, bool) {
+	want := filepath.ToSlash(fileSuffix)
 	for _, s := range ix.Symbols {
-		if s.Name == name && strings.HasSuffix(s.File, fileSuffix) {
+		if s.Name == name && strings.HasSuffix(filepath.ToSlash(s.File), want) {
 			return s, true
 		}
 	}

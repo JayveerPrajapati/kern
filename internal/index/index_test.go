@@ -58,11 +58,11 @@ func Clean() {}
 	if ix.ImportsByFile == nil {
 		t.Fatal("ImportsByFile must be non-nil after Build")
 	}
-	webImports := ix.ImportsByFile["web/web.go"]
+	webImports := ix.ImportsByFile[filepath.FromSlash("web/web.go")]
 	if len(webImports) != 1 || webImports[0].Path != "example.com/repo/db" {
 		t.Errorf("web/web.go imports = %v, want [example.com/repo/db]", webImports)
 	}
-	clean, ok := ix.ImportsByFile["web/clean.go"]
+	clean, ok := ix.ImportsByFile[filepath.FromSlash("web/clean.go")]
 	if !ok {
 		t.Fatal("web/clean.go must be present in ImportsByFile (indexed, no imports)")
 	}

@@ -1,6 +1,7 @@
 package intel
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -19,7 +20,7 @@ func TestExploreQualifiedDefinitionKeepsIdentity(t *testing.T) {
 				t.Fatal(err)
 			}
 			prefix := query[:1]
-			wantFile := prefix + "/" + prefix + ".go"
+			wantFile := filepath.Join(prefix, prefix+".go")
 			if rep.Definition.File != wantFile {
 				t.Fatalf("definition = %s, want %s", rep.Definition.File, wantFile)
 			}

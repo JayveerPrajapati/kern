@@ -52,6 +52,11 @@ func (ix *Index) StalenessBanner(files []string) string {
 func (ix *Index) fileStale(rel string) bool {
 	recorded, ok := ix.FileHashes[rel]
 	if !ok {
+		if alt := filepath.FromSlash(rel); alt != rel {
+			recorded, ok = ix.FileHashes[alt]
+		}
+	}
+	if !ok {
 		return false
 	}
 	data, err := readFile(filepath.Join(ix.Root, rel))

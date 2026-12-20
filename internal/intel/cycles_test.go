@@ -1,6 +1,7 @@
 package intel
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -74,7 +75,7 @@ func TestRenderCycles(t *testing.T) {
 	if !strings.Contains(out, "a -> b") {
 		t.Errorf("render missing cycle members:\n%s", out)
 	}
-	if !strings.Contains(out, "a/a.go") {
+	if !strings.Contains(out, filepath.Join("a", "a.go")) {
 		t.Errorf("render missing evidence file:\n%s", out)
 	}
 }

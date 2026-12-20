@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -431,6 +432,9 @@ func TestFreshnessProofStrict_BrokenSymlinkConsistentSkip(t *testing.T) {
 	// A broken symlink is skipped by Build (non-regular) and — after the M1
 	// fix — by the content walk too, so it never reaches the readFile worker.
 	if err := os.Symlink(filepath.Join(dir, "does-not-exist.go"), filepath.Join(dir, "broken.go")); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("symlink requires privilege on Windows: %v", err)
+		}
 		t.Fatal(err)
 	}
 	testGit(t, dir, "add", "-A")

@@ -111,7 +111,7 @@ func TestUpdateSourceIdentityAfterEditAndDelete(t *testing.T) {
 	}
 	assertUpdateMatchesBuild(t, root, deleted)
 	for _, edge := range deleted.Calls["Shared"] {
-		if edge.SourceFile != "b/source.go" {
+		if filepath.ToSlash(edge.SourceFile) != "b/source.go" {
 			t.Errorf("deleted source edge survived: %+v", edge)
 		}
 	}

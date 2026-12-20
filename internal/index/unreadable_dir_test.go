@@ -29,6 +29,9 @@ func TestIndexSkipsUnreadableDir(t *testing.T) {
 		t.Skipf("chmod unavailable: %v", err)
 	}
 	defer func() { _ = os.Chmod(locked, 0o755) }() // temp dir cleanup
+	if _, err := os.ReadDir(locked); err == nil {
+		t.Skip("chmod 0000 does not prevent directory reads on this OS/filesystem")
+	}
 
 	ix, err := Build(root)
 	if err != nil {

@@ -315,7 +315,7 @@ func cachedLowerMirrors(ix *index.Index) *lowerMirrors {
 	for i, s := range ix.Symbols {
 		lm.names[i] = strings.ToLower(s.Name)
 		lm.fulls[i] = strings.ToLower(s.FullName())
-		lm.files[i] = strings.ToLower(s.File)
+		lm.files[i] = strings.ToLower(strings.ReplaceAll(s.File, `\`, "/"))
 	}
 	actual, _ := lowerMirrorCache.LoadOrStore(ix, lm)
 	return actual.(*lowerMirrors)

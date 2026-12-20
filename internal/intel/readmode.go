@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/JayveerPrajapati/kern/internal/index"
 	"github.com/JayveerPrajapati/kern/internal/tokenize"
 )
 
@@ -34,7 +35,10 @@ func RenderExploreConcise(r *ExploreReport) string {
 	b.WriteString("\n")
 	fmt.Fprintf(&b, "callers: %d\n", len(r.Callers))
 	fmt.Fprintf(&b, "callees: %d\n", len(r.Callees))
-	fmt.Fprintf(&b, "blast: %d symbols / %d files\n", len(r.BlastRadius), len(r.BlastFiles))
+	fmt.Fprintf(&b, "blast: %s\n", formatBlastSummary(r))
+	if badge := precisionBadge(def.Lang); badge != "" {
+		fmt.Fprintf(&b, "precision: %s\n", badge)
+	}
 	// Risk uses the report's own deduped caller + blast-radius counts with
 	// the same thresholds as the pre-edit verdict (AssessTargets). It is NOT
 	// name-wide: a bare name such as a test fixture recurs across files, and
@@ -67,7 +71,10 @@ func RenderExploreBalanced(r *ExploreReport) string {
 	b.WriteString("\n")
 	fmt.Fprintf(&b, "callers: %d\n", len(r.Callers))
 	fmt.Fprintf(&b, "callees: %d\n", len(r.Callees))
-	fmt.Fprintf(&b, "blast: %d symbols / %d files\n", len(r.BlastRadius), len(r.BlastFiles))
+	fmt.Fprintf(&b, "blast: %s\n", formatBlastSummary(r))
+	if badge := precisionBadge(def.Lang); badge != "" {
+		fmt.Fprintf(&b, "precision: %s\n", badge)
+	}
 	fmt.Fprintf(&b, "risk: %s\n", conciseRisk(len(r.Callers), len(r.BlastRadius)))
 
 	const topN = 5
@@ -104,6 +111,32 @@ func RenderExploreBalanced(r *ExploreReport) string {
 	}
 	b.WriteString("\nfull evidence: mode=evidence\n")
 	return strings.TrimSuffix(b.String(), "\n")
+}
+
+// formatBlastSummary renders the blast-radius line with explicit depth/cap
+// disclosure whenever the walk was bounded, so concise/balanced views never
+// contradict full `kern_impact` counts without explaining why.
+func formatBlastSummary(r *ExploreReport) string {
+	base := fmt.Sprintf("%d symbols / %d files", len(r.BlastRadius), len(r.BlastFiles))
+	if r.BlastTruncated {
+		if r.BlastDepth > 0 {
+			return fmt.Sprintf("%s (capped at max=%d, depth=%d — use kern impact for full transitive radius)", base, r.BlastCap, r.BlastDepth)
+		}
+		return fmt.Sprintf("%s (capped at max=%d — use kern impact for full transitive radius)", base, r.BlastCap)
+	}
+	if r.BlastDepth > 0 && len(r.BlastRadius) > 1 {
+		return fmt.Sprintf("%s (depth=%d)", base, r.BlastDepth)
+	}
+	return base
+}
+
+// precisionBadge surfaces an explicit low-confidence notice when a non-Go,
+// non-Java symbol was indexed via regex fallback (no tree-sitter).
+func precisionBadge(lang string) string {
+	if lang == "" || lang == "go" || lang == "java" || index.TreesitterEnabled() {
+		return ""
+	}
+	return "heuristic (regex fallback; build with tree-sitter for AST precision)"
 }
 
 // conciseRisk maps direct-caller and blast-radius counts to the concise

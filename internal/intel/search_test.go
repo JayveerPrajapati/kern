@@ -3,6 +3,7 @@ package intel
 import (
 	"container/list"
 	"fmt"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -82,7 +83,7 @@ func TestRankedSearchDemotesTestAndFixture(t *testing.T) {
 	if len(sends) < 2 {
 		t.Fatalf("expected both Send symbols, got %d", len(sends))
 	}
-	if sends[0].Symbol.File != "api/send.go" {
+	if filepath.ToSlash(sends[0].Symbol.File) != "api/send.go" {
 		t.Errorf("production Send should rank first, got %s (score %d)", sends[0].Symbol.File, sends[0].Score)
 	}
 	if sends[1].Score >= sends[0].Score {
@@ -96,7 +97,7 @@ func TestRankedSearchDemotesTestAndFixture(t *testing.T) {
 	if len(datas) < 2 {
 		t.Fatalf("expected both Data symbols, got %d", len(datas))
 	}
-	if datas[0].Symbol.File != "api/data.go" {
+	if filepath.ToSlash(datas[0].Symbol.File) != "api/data.go" {
 		t.Errorf("production Data should rank first, got %s (score %d)", datas[0].Symbol.File, datas[0].Score)
 	}
 	if datas[1].Score >= datas[0].Score {
@@ -108,7 +109,7 @@ func TestRankedSearchDemotesTestAndFixture(t *testing.T) {
 	if len(only) == 0 {
 		t.Fatal("expected the test-only Runner to still surface as the only match")
 	}
-	if only[0].Symbol.Name != "Runner" || only[0].Symbol.File != "api/runner_test.go" {
+	if only[0].Symbol.Name != "Runner" || filepath.ToSlash(only[0].Symbol.File) != "api/runner_test.go" {
 		t.Errorf("expected test-only Runner as the unique hit, got %+v", only[0])
 	}
 }
@@ -621,7 +622,7 @@ func Tests() {}
 	if len(hits) == 0 {
 		t.Fatal("path query must return hits")
 	}
-	if hits[0].Symbol.File != "src/tests/helper.go" {
+	if filepath.ToSlash(hits[0].Symbol.File) != "src/tests/helper.go" {
 		t.Errorf("path query should rank the file under src/tests first, got %s (score %d)", hits[0].Symbol.File, hits[0].Score)
 	}
 	if hits[0].Symbol.Name != "Helper" {
@@ -656,7 +657,7 @@ func MainHelper() {}
 	if len(hits) == 0 {
 		t.Fatal("file: query must return hits")
 	}
-	if hits[0].Symbol.File != "src/main.go" {
+	if filepath.ToSlash(hits[0].Symbol.File) != "src/main.go" {
 		t.Errorf("file: query should rank the named file's symbol first, got %s (score %d)", hits[0].Symbol.File, hits[0].Score)
 	}
 }
@@ -681,7 +682,7 @@ func Util() {}
 	if len(hits) == 0 {
 		t.Fatal("path query with no full fragment match should still return partial path hits (not the garbage-identifier gate)")
 	}
-	if hits[0].Symbol.File != "src/util.go" {
+	if filepath.ToSlash(hits[0].Symbol.File) != "src/util.go" {
 		t.Errorf("expected the src/ file to surface, got %+v", hits[0])
 	}
 }

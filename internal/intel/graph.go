@@ -172,7 +172,7 @@ func FromIndex(ix *index.Index) Graph {
 	nodeLabel := func(s index.Symbol) string {
 		p := pkgByFile[s.File]
 		if p == "" {
-			p = filepath.Dir(s.File)
+			p = filepath.ToSlash(filepath.Dir(s.File))
 		}
 		if p == "" || p == "." {
 			return s.FullName()

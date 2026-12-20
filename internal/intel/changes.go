@@ -74,7 +74,14 @@ func AnalyzeChangesRanged(ix *index.Index, changes []FileChange) *ChangesReport 
 	bestBlast := 0
 	for _, fc := range changes {
 		f := fc.File
-		report.Files = append(report.Files, f)
+		report.Files = append(report.Files, fc.File)
+		if _, indexed := ix.FileHashes[f]; !indexed {
+			if alt := filepath.FromSlash(f); alt != f {
+				if _, ok := ix.FileHashes[alt]; ok {
+					f = alt
+				}
+			}
+		}
 		// Only files present in the index matter for graph analysis.
 		if _, indexed := ix.FileHashes[f]; !indexed {
 			continue
@@ -152,7 +159,7 @@ func AnalyzeChangesRanged(ix *index.Index, changes []FileChange) *ChangesReport 
 
 		blastN := callers + transitive
 		report.Changes = append(report.Changes, Change{
-			File:     f,
+			File:     fc.File,
 			Ranges:   fc.Ranges,
 			Symbols:  changed,
 			Risk:     math.Round(risk*10) / 10,
@@ -429,7 +436,13 @@ func renderRanges(ranges []LineRange) string {
 // symbolSpans maps changed symbol FullNames to their declaration spans in f.
 func symbolSpans(ix *index.Index, f string, names []string) map[string]LineRange {
 	out := map[string]LineRange{}
-	for _, s := range ix.SymbolsByFile[f] {
+	syms := ix.SymbolsByFile[f]
+	if len(syms) == 0 {
+		if alt := filepath.FromSlash(f); alt != f {
+			syms = ix.SymbolsByFile[alt]
+		}
+	}
+	for _, s := range syms {
 		if s.End == 0 {
 			s.End = s.Line
 		}
