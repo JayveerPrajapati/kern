@@ -1,10 +1,14 @@
 package indexdb
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"math"
 	"sort"
+	"time"
+
+	"github.com/JayveerPrajapati/kern/internal/accel"
 )
 
 // SymbolVectorEntry represents one symbol's cached embedding in SQLite.
@@ -115,6 +119,29 @@ func SearchSymbolVectors(db *sql.DB, model string, query []float32, topK int) ([
 	if db == nil || len(query) == 0 || topK <= 0 {
 		return nil, nil
 	}
+	// Optional Rust sidecar fast path: delegate the int8 cosine scan when the
+	// binary is installed. Any error (missing file, schema drift, timeout)
+	// falls through to the pure-Go scan below.
+	if accel.Enabled() {
+		if path := sqliteMainPath(db); path != "" {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			matches, aerr := accel.VecSearch(ctx, path, model, query, topK)
+			cancel()
+			if aerr == nil {
+				out := make([]ScoredVector, 0, len(matches))
+				for _, m := range matches {
+					out = append(out, ScoredVector{
+						SymbolRowID: m.SymbolRowID,
+						Name:        m.Name,
+						File:        m.File,
+						Line:        m.Line,
+						Score:       m.Score,
+					})
+				}
+				return out, nil
+			}
+		}
+	}
 	rows, err := db.Query(`
 SELECT e.symbol_rowid, s.name, s.file, s.line, e.scale, e.vec
 FROM symbol_embeddings e
@@ -151,4 +178,25 @@ WHERE e.model = ?`, model)
 		scored = scored[:topK]
 	}
 	return scored, nil
+}
+
+// sqliteMainPath resolves the on-disk path of db's main database, or "" for an
+// in-memory / temporary database that a sidecar process cannot open.
+func sqliteMainPath(db *sql.DB) string {
+	rows, err := db.Query(`PRAGMA database_list`)
+	if err != nil {
+		return ""
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var seq int
+		var name, file string
+		if err := rows.Scan(&seq, &name, &file); err != nil {
+			continue
+		}
+		if name == "main" && file != "" {
+			return file
+		}
+	}
+	return ""
 }
