@@ -124,6 +124,56 @@ done
 echo "--> Generating dist/SHA256SUMS..."
 (cd "$DIST_DIR" && sha256sum kern-*.tar.gz kern-*.zip) > "$DIST_DIR/SHA256SUMS"
 
+# Optional: SPDX SBOMs per archive (requires syft)
+if command -v syft >/dev/null 2>&1; then
+  echo "--> Generating SPDX SBOMs (syft)..."
+  for f in "$DIST_DIR"/kern-*.tar.gz "$DIST_DIR"/kern-*.zip; do
+    [ -f "$f" ] || continue
+    syft "file:${f}" -o "spdx-json=${f}.spdx.json"
+  done
+else
+  echo "    (skipping SPDX SBOMs: syft not installed)"
+fi
+
+# Optional: Cosign blob signing (requires cosign + COSIGN_KEY env var)
+if command -v cosign >/dev/null 2>&1 && [ -n "${COSIGN_KEY:-}" ]; then
+  echo "--> Signing release assets with Cosign..."
+  cosign sign-blob --yes --key "$COSIGN_KEY" --bundle "$DIST_DIR/SHA256SUMS.sigstore.json" "$DIST_DIR/SHA256SUMS"
+  for f in "$DIST_DIR"/kern-*.tar.gz "$DIST_DIR"/kern-*.zip; do
+    [ -f "$f" ] || continue
+    cosign sign-blob --yes --key "$COSIGN_KEY" --bundle "${f}.sigstore.json" "$f"
+  done
+else
+  echo "    (skipping Cosign signatures: install cosign and set COSIGN_KEY to sign locally)"
+fi
+
+# Package manifests: Scoop + WinGet (reuses scripts/update-package-manifests.py)
+if command -v python3 >/dev/null 2>&1 && [ -f "$REPO_ROOT/scripts/update-package-manifests.py" ]; then
+  echo "--> Generating Scoop + WinGet manifests..."
+  mkdir -p "$DIST_DIR/manifests"
+  python3 "$REPO_ROOT/scripts/update-package-manifests.py" --tag "$TAG" --dist "$DIST_DIR" --out "$DIST_DIR/manifests" || \
+    echo "    (warn: manifest generation failed; check scripts/update-package-manifests.py)"
+fi
+
+# Homebrew formula (dist/kern.rb) using the GitHub source archive SHA-256
+if command -v curl >/dev/null 2>&1 && [ -f "$REPO_ROOT/homebrew/kern.rb" ]; then
+  REPO_SLUG="${KERN_REPO:-JayveerPrajapati/kern}"
+  SRC_TAR="$(mktemp)"
+  if curl -fsSL "https://github.com/${REPO_SLUG}/archive/refs/tags/${TAG}.tar.gz" -o "$SRC_TAR" 2>/dev/null; then
+    SRC_SHA="$(sha256sum "$SRC_TAR" | awk '{print $1}')"
+    sed -e "s|__KERN_VERSION__|${TAG}|g" \
+        -e "s|__KERN_SHA256__|${SRC_SHA}|" \
+        -e "s|JayveerPrajapati/kern|${REPO_SLUG}|g" \
+        "$REPO_ROOT/homebrew/kern.rb" > "$DIST_DIR/kern.rb"
+    echo "--> Generated dist/kern.rb (source sha256: ${SRC_SHA})"
+  else
+    echo "    (skipping dist/kern.rb: tag ${TAG} source archive not yet reachable on GitHub)"
+  fi
+  rm -f "$SRC_TAR"
+fi
+
 echo "==> Done building release assets for ${TAG}!"
+echo "    Note: -full (CGO tree-sitter), darwin/windows-arm64 kern-accel, and SLSA"
+echo "    attestations are built natively by .github/workflows/release.yml."
 echo "Assets generated in: $DIST_DIR"
 ls -lh "$DIST_DIR"
