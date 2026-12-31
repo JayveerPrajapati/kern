@@ -1,4 +1,4 @@
-# publish-tap.ps1 — create or update the Homebrew tap (PowerShell).
+﻿# publish-tap.ps1 — create or update the Homebrew tap (PowerShell).
 #
 # Usage:
 #   .\scripts\publish-tap.ps1 -Tag "v1.2.3" [-Owner "username"]
@@ -72,7 +72,7 @@ try {
             Write-Host "==> formula unchanged, nothing to push"
             return
         }
-        git -c "user.name=$Owner" -c "user.email=$Owner@users.noreply.github.com" commit -m "kern $Tag: update formula"
+        git -c "user.name=$Owner" -c "user.email=$Owner@users.noreply.github.com" commit -m "kern ${Tag}: update formula"
         git push
         Write-Host "==> done: brew tap $Owner/tap && brew install kern"
     } finally {
