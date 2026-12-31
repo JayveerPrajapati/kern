@@ -23,13 +23,11 @@ const headroomWarnPct = 2.0
 // family. When an extraction lands, delete the entry — pinned by
 // TestExtractionCandidatesAreLedgerRows (stale key or recovered headroom fails).
 var extractionCandidates = map[string]string{
-	"internal/approvalcli":    "the ask/prompt and secret-line family (approval.go, passphrase.go, secretline_*.go) vs the approval record/key/policy commands — extract to internal/approvalui",
-	"internal/doctor":         "the host-wiring checks (plugin sync, global-rules freshness, launch integrity, daemon identity) vs the environment/health probes — extract the wiring family to internal/doctorwire",
-	"internal/governance":     "the Ask-Protocol grant layer (grants.go: prefix grants, gate approval mint/peek/claim) vs the approval record store and exec firewall — extract to internal/askgrant",
-	"internal/index":          "the provenance/identity family (declaration IDs, call-site binding, compiler IDs) vs the parser/extractor core",
-	"internal/intel":          "the next structure family after the community/hub extraction to internal/topology (see ARCHITECTURE.md)",
-	"internal/mcp/provenance": "the provenance record/decorate helpers used by the dispatch layer",
-	"internal/optimize":       "the log-compression family vs the prompt/output compressors",
+	"internal/doctor":     "the host-wiring checks (plugin sync, global-rules freshness, launch integrity, daemon identity) vs the environment/health probes — extract the wiring family to internal/doctorwire",
+	"internal/governance": "the Ask-Protocol grant layer (grants.go: prefix grants, gate approval mint/peek/claim) vs the approval record store and exec firewall — extract to internal/askgrant",
+	"internal/index":      "the provenance/identity family (declaration IDs, call-site binding, compiler IDs) vs the parser/extractor core",
+	"internal/intel":      "the next structure family after the community/hub extraction to internal/topology (see ARCHITECTURE.md)",
+	"internal/optimize":   "the log-compression family vs the prompt/output compressors",
 }
 
 // headroomRow is one subsystem's headroom measurement.

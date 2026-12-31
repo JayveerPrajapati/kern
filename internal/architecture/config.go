@@ -18,32 +18,38 @@ import (
 const maxConfigSize = 1 << 20
 
 type Config struct {
-	Version string  `yaml:"version"`          // "1"
-	Name    string  `yaml:"name,omitempty"`   // optional label
-	Layers  []Layer `yaml:"layers,omitempty"` // named layers (optional)
-	Rules   []Rule  `yaml:"rules"`            // the actual governance rules
+	Version     string              `yaml:"version"`                // "1"
+	Name        string              `yaml:"name,omitempty"`         // optional label
+	Mode        string              `yaml:"mode,omitempty"`         // "warn" | "enforce"
+	Layers      []Layer             `yaml:"layers,omitempty"`       // named layers (optional)
+	Rules       []Rule              `yaml:"rules"`                  // the actual governance rules
+	EffectSinks map[string][]string `yaml:"effect_sinks,omitempty"` // custom effect -> callee patterns
 }
 
 // Layer is a named group of directory patterns with an optional dependency
 // constraint (the layers it is permitted to depend on).
 type Layer struct {
-	Name    string   `yaml:"name"`              // e.g. "presentation"
-	Paths   []string `yaml:"paths"`             // directory patterns, e.g. ["web/**"]
-	Depends []string `yaml:"depends,omitempty"` // layer names it may depend on; empty = no constraint
+	Name           string   `yaml:"name"`                      // e.g. "presentation"
+	Paths          []string `yaml:"paths"`                     // directory patterns, e.g. ["web/**"]
+	Depends        []string `yaml:"depends,omitempty"`         // layer names it may depend on; empty = no constraint
+	ForbidsEffects []string `yaml:"forbids_effects,omitempty"` // e.g. ["effect:fs", "effect:net"]
+	AllowsEffects  []string `yaml:"allows_effects,omitempty"`  // exceptions to ForbidsEffects
 }
 
 // Rule declares one governance decision about a directed dependency edge,
 // keyed either by directory patterns (from/to) or by named layers
 // (layer_from/layer_to), or both.
 type Rule struct {
-	ID          string `yaml:"id,omitempty"`
-	Description string `yaml:"description,omitempty"`
-	From        string `yaml:"from,omitempty"`       // directory/package pattern
-	To          string `yaml:"to,omitempty"`         // directory/package pattern
-	Action      string `yaml:"action"`               // "forbid" | "allow"
-	Severity    string `yaml:"severity,omitempty"`   // "error" (default) | "warning"
-	LayerFrom   string `yaml:"layer_from,omitempty"` // layer name reference
-	LayerTo     string `yaml:"layer_to,omitempty"`   // layer name reference
+	ID             string   `yaml:"id,omitempty"`
+	Description    string   `yaml:"description,omitempty"`
+	From           string   `yaml:"from,omitempty"`            // directory/package pattern
+	To             string   `yaml:"to,omitempty"`              // directory/package pattern
+	Action         string   `yaml:"action"`                    // "forbid" | "allow"
+	Severity       string   `yaml:"severity,omitempty"`        // "error" (default) | "warning"
+	LayerFrom      string   `yaml:"layer_from,omitempty"`      // layer name reference
+	LayerTo        string   `yaml:"layer_to,omitempty"`        // layer name reference
+	ForbidsEffects []string `yaml:"forbids_effects,omitempty"` // e.g. ["effect:db"]
+	AllowsEffects  []string `yaml:"allows_effects,omitempty"`  // e.g. ["effect:clock"]
 }
 
 // Violation mirrors guard.Violation plus the rule that fired and its severity.
@@ -130,6 +136,18 @@ func decodeConfig(root any) (*Config, error) {
 		return nil, fmt.Errorf("unsupported architecture version %q (want \"1\")", cfg.Version)
 	}
 	cfg.Name = scalarString(m["name"])
+	cfg.Mode = scalarString(m["mode"])
+
+	if v, ok := m["effect_sinks"]; ok {
+		sm, ok := v.(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("effect_sinks must be a mapping")
+		}
+		cfg.EffectSinks = make(map[string][]string, len(sm))
+		for k, rawList := range sm {
+			cfg.EffectSinks[k] = toStringSlice(rawList)
+		}
+	}
 
 	if v, ok := m["layers"]; ok {
 		items, ok := v.([]any)
@@ -142,9 +160,11 @@ func decodeConfig(root any) (*Config, error) {
 				return nil, fmt.Errorf("layers[%d] must be a mapping", i)
 			}
 			l := Layer{
-				Name:    scalarString(lm["name"]),
-				Paths:   toStringSlice(lm["paths"]),
-				Depends: toStringSlice(lm["depends"]),
+				Name:           scalarString(lm["name"]),
+				Paths:          toStringSlice(lm["paths"]),
+				Depends:        toStringSlice(lm["depends"]),
+				ForbidsEffects: toStringSlice(lm["forbids_effects"]),
+				AllowsEffects:  toStringSlice(lm["allows_effects"]),
 			}
 			cfg.Layers = append(cfg.Layers, l)
 		}
@@ -160,14 +180,23 @@ func decodeConfig(root any) (*Config, error) {
 				return nil, fmt.Errorf("rules[%d] must be a mapping", i)
 			}
 			r := Rule{
-				ID:          scalarString(rm["id"]),
-				Description: scalarString(rm["description"]),
-				From:        scalarString(rm["from"]),
-				To:          scalarString(rm["to"]),
-				Action:      scalarString(rm["action"]),
-				Severity:    scalarString(rm["severity"]),
-				LayerFrom:   scalarString(rm["layer_from"]),
-				LayerTo:     scalarString(rm["layer_to"]),
+				ID:             scalarString(rm["id"]),
+				Description:    scalarString(rm["description"]),
+				From:           scalarString(rm["from"]),
+				To:             scalarString(rm["to"]),
+				Action:         scalarString(rm["action"]),
+				Severity:       scalarString(rm["severity"]),
+				LayerFrom:      scalarString(rm["layer_from"]),
+				LayerTo:        scalarString(rm["layer_to"]),
+				ForbidsEffects: toStringSlice(rm["forbids_effects"]),
+				AllowsEffects:  toStringSlice(rm["allows_effects"]),
+			}
+			if r.Action == "" {
+				if len(r.ForbidsEffects) > 0 {
+					r.Action = "forbid"
+				} else if len(r.AllowsEffects) > 0 {
+					r.Action = "allow"
+				}
 			}
 			if r.Action != "forbid" && r.Action != "allow" {
 				return nil, fmt.Errorf("rules[%d]: action must be \"forbid\" or \"allow\", got %q", i, r.Action)

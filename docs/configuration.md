@@ -69,7 +69,12 @@ where the MCP server persists its tool-call audit chain (default
 the historical `KERN_ROOTS` alias also applies) widens the tool workspace
 of the **single-root stdio MCP server**
 (`kern-mcp`): every tool root/dir/path argument is confined to these
-roots, falling back to the startup directory when unset. The `mcp.roots`
+roots (default: the host process working directory). When a desktop host
+(for example Antigravity on Windows) launches `kern-mcp` from its own
+install directory instead of the workspace, pass your workspace paths via
+`KERN_MCP_ROOTS` (or launch `kern-mcp` with `--root <workspace>`) rather
+than disabling confinement with `KERN_MCP_NO_CONFINE=1`.
+The `mcp.roots`
 config key in `.kern/config.json` is honored only behind the operator's
 `KERN_MCP_ALLOW_CONFIG_ROOTS=1` opt-in — project-supplied config cannot
 widen server confinement by itself. (The former per-App web-console and
@@ -307,6 +312,8 @@ directory — a foreign path is left untouched.
 ## What the index skips
 
 Dependency/build/cache directories (`node_modules`, `vendor`, `dist`,
-`target`, `.venv`, …), anything in `.gitignore` (root and nested), generated
-files (path conventions or a "Code generated" banner), and files over a size
-budget — so the index is your code, not third-party noise.
+`target`, `.venv`, …), anything in `.gitignore` (root and nested), and files
+over a size budget — so the index is your code, not third-party noise.
+Generated files (path conventions or a `"Code generated"` banner) are flagged
+in `GeneratedFiles` (`IsGenerated`) as a ranking hint rather than hard-skipped,
+so exact-name lookups can still find them.

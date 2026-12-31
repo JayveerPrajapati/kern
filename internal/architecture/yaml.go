@@ -296,13 +296,33 @@ func unquoteDouble(s string) string {
 	return b.String()
 }
 
-// splitKV splits a "key: value" line at its first colon.
+// splitKV splits a "key: value" line at the key/value colon separator,
+// respecting quoted keys and colon-containing identifiers like "effect:custom".
 func splitKV(s string) (key, val string, hasVal bool) {
-	idx := strings.Index(s, ":")
-	if idx < 0 {
-		return "", "", false
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if quote != 0 {
+			if c == '\\' && quote == '"' && i+1 < len(s) {
+				i++
+				continue
+			}
+			if c == quote {
+				quote = 0
+			}
+			continue
+		}
+		if c == '"' || c == '\'' {
+			quote = c
+			continue
+		}
+		if c == ':' && (i+1 == len(s) || s[i+1] == ' ' || s[i+1] == '\t') {
+			k := strings.TrimSpace(s[:i])
+			k = strings.Trim(k, `"'`)
+			return k, strings.TrimSpace(s[i+1:]), true
+		}
 	}
-	return strings.TrimSpace(s[:idx]), strings.TrimSpace(s[idx+1:]), true
+	return "", "", false
 }
 
 func isSeqItem(s string) bool {

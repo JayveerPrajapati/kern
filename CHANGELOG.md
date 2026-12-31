@@ -4,6 +4,15 @@ All notable changes to kern are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.0] - 2026-12-31
+
+### Added
+- **First-Class `kern-accel` Sidecar**: required by default across `Makefile`, `install.sh`, and `install.ps1` with `ping` version parity and `kern doctor` verification; adds hot in-memory `vec_search` cache, `dirty_files`, `search_text`, `sec_scan_prefilter`, `effect_propagate`, `blast_radius`, and `communities`.
+- **Unified Architecture & Effect Boundaries**: `VerifyArchitecture` evaluates both `.kern/architecture.yaml` and `.kern/boundaries.json` with `severity` (`warning`/`error`) support, curated per-language `effect_sinks` (`effect:fs`, `effect:net`, `effect:db`, `effect:env`, `effect:clock`, `effect:unsafe`), `forbids_effects`/`allows_effects`, and `?`-opaque polymorphic edge safety.
+- **Polyglot Monorepo & LSP Diagnostics**: multi-ecosystem detection (`DetectAllKind`) with changed-file scoping, unlocked `VerifyStaticAnalysis`, `lspbridge` `textDocument/publishDiagnostics` & `textDocument/diagnostic` collection, and Tree-sitter post-edit validation + non-blocking LSP warnings in `kern_edit_symbol`.
+- **Property-Test Counterexamples & Polyglot CVE Audit**: `foldTestOutcome` parses Cargo/Maven/Gradle/Jest/Vitest counts; `proptest.go` extracts shrunk counterexamples & replay seeds (`rapid`, `jqwik`, `hypothesis`, `fast-check`, `proptest`); `VerifyCVE` supports `npm audit`, `pip-audit`, `cargo audit`, and JVM (`trivy`) with `--no-cve` / `verify.cve=false` opt-out.
+- **Diagnostic Compression, Semantic Snapshot Diff & Digest Caching**: `KERN_MAX_DIAG_TOKENS` severity sorting & duplicate collapsing (`EvidenceRetention == 1.0`), polyglot/LSP `ParseDiagnostics` in `internal/repair`, `DeclarationID`-keyed `DiffSemanticSnapshots` + overload disambiguation, `kern_buddy` digest caching (`<500ms` warm), per-phase `timings:` output, `mcpserve` -> `serveoutput` consolidation, and `kern doctor` config-hygiene checks.
+
 ## [0.9.15] - 2026-12-20
 
 ### Added

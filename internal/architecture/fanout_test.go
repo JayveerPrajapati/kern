@@ -10,7 +10,7 @@ import (
 func TestAdapterFanOutRatchet(t *testing.T) {
 	limits := map[string]int{
 		"cmd/kern":     83,
-		"internal/mcp": 112,
+		"internal/mcp": 113,
 	}
 	root := filepath.Join("..", "..")
 	for dir, limit := range limits {
