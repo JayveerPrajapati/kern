@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -38,6 +39,9 @@ func TestNewExecutor(t *testing.T) {
 }
 
 func TestExecuteEcho(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("echo is a cmd.exe builtin, not a standalone executable on Windows")
+	}
 	t.Setenv("KERN_ALLOW_UNISOLATED", "1") // fail-closed gate: opt into unisolated runs on hosts without netns (darwin)
 	dir := t.TempDir()
 	ex := NewExecutor(dir)
@@ -96,6 +100,9 @@ func TestExecuteGovernanceDenies(t *testing.T) {
 // TestExecuteGovernanceAllows: a configured gate that approves a command lets
 // it run normally.
 func TestExecuteGovernanceAllows(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("echo is a cmd.exe builtin, not a standalone executable on Windows")
+	}
 	t.Setenv("KERN_ALLOW_UNISOLATED", "1") // fail-closed gate: opt into unisolated runs on hosts without netns (darwin)
 	dir := t.TempDir()
 	ex := NewExecutor(dir).WithGovernance(func(command string, args []string) error {
@@ -111,6 +118,9 @@ func TestExecuteGovernanceAllows(t *testing.T) {
 }
 
 func TestExecuteFailureRollsBack(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires POSIX sh executable")
+	}
 	t.Setenv("KERN_ALLOW_UNISOLATED", "1") // fail-closed gate: opt into unisolated runs on hosts without netns (darwin)
 	dir := newTempProject(t, "")
 	marker := filepath.Join(dir, "marker.txt")
@@ -331,7 +341,7 @@ func TestWorktreeApplyRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("patched file missing: %v", err)
 	}
-	if string(got) != "new content\n" {
+	if strings.ReplaceAll(string(got), "\r\n", "\n") != "new content\n" {
 		t.Fatalf("patched content = %q, want %q", string(got), "new content\n")
 	}
 	// The pre-existing file should carry the modification from w1.
@@ -340,7 +350,7 @@ func TestWorktreeApplyRoundTrip(t *testing.T) {
 		t.Fatalf("modified file missing: %v", err)
 	}
 	wantMain := "package main\nfunc main() { println(\"changed\") }\n"
-	if string(gotMain) != wantMain {
+	if strings.ReplaceAll(string(gotMain), "\r\n", "\n") != wantMain {
 		t.Fatalf("patched main.go = %q, want %q", string(gotMain), wantMain)
 	}
 }

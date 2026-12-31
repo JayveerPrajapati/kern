@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -12,6 +13,9 @@ import (
 // task measures nothing) and PASS once the solution overlay is applied
 // (otherwise the task is unsolvable or the check is wrong).
 func TestTasksAreSolvableAndNotVacuous(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("task check.sh fixtures require POSIX sh")
+	}
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("go toolchain not found")
 	}

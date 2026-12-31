@@ -3,6 +3,7 @@ package incident
 import (
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 	"testing"
 	"time"
@@ -110,6 +111,9 @@ func TestPlaybookStoreCorruptFileFreshStore(t *testing.T) {
 // TestPlaybookPermissions: the store file is written 0600 (same pattern as
 // the incident store) so runbook content stays private to the project owner.
 func TestPlaybookPermissions(t *testing.T) {
+	if goruntime.GOOS == "windows" {
+		t.Skip("POSIX 0600 file mode is not enforced on Windows")
+	}
 	root := t.TempDir()
 	if err := AddPlaybook(root, Playbook{Signature: "sig:x", Steps: []string{"s"}}); err != nil {
 		t.Fatal(err)

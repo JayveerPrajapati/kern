@@ -51,8 +51,13 @@ func TestDiffSkipsGitignoredSections(t *testing.T) {
 	if strings.Contains(d, ".cursor") || strings.Contains(d, ".opencode") {
 		t.Fatalf("diff leaks gitignored sections:\n%s", d)
 	}
-	if strings.Contains(d, "main.go") {
-		t.Fatalf("diff contains unchanged tracked file main.go:\n%s", d)
+	for _, ln := range strings.Split(d, "\n") {
+		if strings.HasPrefix(ln, "warning:") {
+			continue
+		}
+		if strings.Contains(ln, "main.go") {
+			t.Fatalf("diff contains unchanged tracked file main.go:\n%s", d)
+		}
 	}
 }
 

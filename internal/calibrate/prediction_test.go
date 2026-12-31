@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -71,9 +72,11 @@ func TestRecordPredictionRoundTrip(t *testing.T) {
 	if !strings.Contains(lines2[0], got.ID) || !strings.Contains(lines2[1], got.ID) {
 		t.Errorf("identical inputs must share the deterministic ID: %s", got.ID)
 	}
-	// 0600 perms.
-	if st, err := os.Stat(predictionLogPath(root)); err == nil && st.Mode().Perm() != 0o600 {
-		t.Errorf("log perms = %o, want 600", st.Mode().Perm())
+	// 0600 perms (POSIX only).
+	if runtime.GOOS != "windows" {
+		if st, err := os.Stat(predictionLogPath(root)); err == nil && st.Mode().Perm() != 0o600 {
+			t.Errorf("log perms = %o, want 600", st.Mode().Perm())
+		}
 	}
 }
 

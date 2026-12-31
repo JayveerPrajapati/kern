@@ -55,8 +55,9 @@ func outcomeLogPath(root string) string { return filepath.Join(root, ".kern", "o
 
 func intersects(a, b []string) bool {
 	for _, x := range a {
+		nx := filepath.ToSlash(x)
 		for _, y := range b {
-			if x == y {
+			if nx == filepath.ToSlash(y) {
 				return true
 			}
 		}

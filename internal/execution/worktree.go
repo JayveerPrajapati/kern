@@ -183,10 +183,30 @@ func (w *Worktree) Diff() (string, error) {
 	// +++, ---, rename from/to). Stripping across the whole diff would also
 	// corrupt content lines that happen to contain the path prefix.
 	lines := strings.Split(diff, "\n")
+	stripRoot := func(ln, root string) string {
+		r := trim(root)
+		ln = strings.ReplaceAll(ln, r+sep, "")
+		if sep == `\` {
+			// git diff --no-index quotes Windows paths with escaped backslashes
+			// and appends a forward slash before the relative path.
+			esc := strings.ReplaceAll(r, `\`, `\\`)
+			ln = strings.ReplaceAll(ln, esc+"/", "")
+			ln = strings.ReplaceAll(ln, esc+`\\`, "")
+			ln = strings.ReplaceAll(ln, r+"/", "")
+			ln = strings.ReplaceAll(ln, filepath.ToSlash(r)+"/", "")
+		}
+		return ln
+	}
 	for i, ln := range lines {
 		if isDiffHeaderLine(ln) {
-			ln = strings.ReplaceAll(ln, trim(w.srcRoot)+sep, "")
-			ln = strings.ReplaceAll(ln, trim(w.workDir)+sep, "")
+			ln = stripRoot(ln, w.srcRoot)
+			ln = stripRoot(ln, w.workDir)
+			// Remove quotes git adds solely because of escaped backslashes.
+			if sep == `\` && !strings.Contains(ln, " ") {
+				ln = strings.ReplaceAll(ln, `"`, "")
+			} else if sep == `\` && strings.HasPrefix(ln, "diff --git ") {
+				ln = strings.ReplaceAll(ln, `"`, "")
+			}
 			lines[i] = ln
 		}
 	}

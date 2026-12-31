@@ -53,7 +53,7 @@ func ResolvePlanTarget(change, root string) (dir, file string, ok bool) {
 	}
 	if filepath.Ext(p) != "" {
 		file = filepath.Base(p)
-		dir = filepath.Dir(p)
+		dir = filepath.ToSlash(filepath.Dir(p))
 	} else {
 		dir = p
 	}
@@ -172,9 +172,9 @@ func NetNewGroundedSteps(change, dir, file string) []string {
 	sym := planSymbolName(change, file)
 	switch {
 	case file != "" && sym != "":
-		return []string{fmt.Sprintf("Add %s to %s.", sym, filepath.Join(dir, file))}
+		return []string{fmt.Sprintf("Add %s to %s.", sym, filepath.ToSlash(filepath.Join(dir, file)))}
 	case file != "":
-		return []string{fmt.Sprintf("Implement the requested functionality in %s.", filepath.Join(dir, file))}
+		return []string{fmt.Sprintf("Implement the requested functionality in %s.", filepath.ToSlash(filepath.Join(dir, file)))}
 	case sym != "":
 		return []string{fmt.Sprintf("Create %s/%s.go implementing %s.", dir, strings.ToLower(sym), sym)}
 	default:
@@ -188,7 +188,7 @@ func NetNewGroundedSteps(change, dir, file string) []string {
 func StatelessTestStep(dir, file string) string {
 	if file != "" {
 		stem := strings.TrimSuffix(file, filepath.Ext(file))
-		return fmt.Sprintf("Add unit tests in %s.", filepath.Join(dir, stem+"_test.go"))
+		return fmt.Sprintf("Add unit tests in %s.", filepath.ToSlash(filepath.Join(dir, stem+"_test.go")))
 	}
 	if dir != "" {
 		return fmt.Sprintf("Add unit tests alongside the new code in %s/.", dir)

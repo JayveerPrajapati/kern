@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -327,25 +328,51 @@ func removeLockedScoped(path, root, scope string, now time.Time) error {
 	return writeLocked(path, kept)
 }
 
+// openTTY opens the controlling interactive console for operator confirmation.
+// On Unix it opens /dev/tty; on Windows it opens CONIN$ and CONOUT$ so native
+// PowerShell/CMD terminals work while non-interactive pipes still fail closed.
+func openTTY() (in *os.File, out *os.File, closeFn func(), err error) {
+	if runtime.GOOS == "windows" {
+		inF, ierr := os.OpenFile("CONIN$", os.O_RDONLY, 0)
+		if ierr != nil {
+			return nil, nil, nil, errors.New("no interactive terminal: a pause can only be created by an operator at the console (CONIN$)")
+		}
+		outF, oerr := os.OpenFile("CONOUT$", os.O_WRONLY, 0)
+		if oerr != nil {
+			_ = inF.Close()
+			return nil, nil, nil, errors.New("no interactive terminal: a pause can only be created by an operator at the console (CONOUT$)")
+		}
+		return inF, outF, func() {
+			_ = inF.Close()
+			_ = outF.Close()
+		}, nil
+	}
+	tty, terr := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+	if terr != nil {
+		return nil, nil, nil, errors.New("no interactive terminal: a pause can only be created by an operator at /dev/tty")
+	}
+	return tty, tty, func() { _ = tty.Close() }, nil
+}
+
 // Create performs the typed tty confirmation and then creates the pause.
 func Create(root, duration, reason, scope string) (Pause, error) {
 	if !ValidScope(scope) {
 		return Pause{}, fmt.Errorf("unknown pause scope %q (known: %s, %s)", scope, ScopeRepo, ScopeBashSteering)
 	}
-	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+	ttyIn, ttyOut, closeTTY, err := openTTY()
 	if err != nil {
-		return Pause{}, errors.New("no interactive terminal: a pause can only be created by an operator at /dev/tty")
+		return Pause{}, err
 	}
-	defer tty.Close()
+	defer closeTTY()
 	challenge, err := token()
 	if err != nil {
 		return Pause{}, err
 	}
-	fmt.Fprintf(tty, "kern guard pause\n  root:     %s\n  scope:    %s\n  duration: %s\n  reason:   %s\nType this FULL token to pause %s guard steering: %s\n", root, scope, duration, reason, scope, challenge)
+	fmt.Fprintf(ttyOut, "kern guard pause\n  root:     %s\n  scope:    %s\n  duration: %s\n  reason:   %s\nType this FULL token to pause %s guard steering: %s\n", root, scope, duration, reason, scope, challenge)
 	answerCh := make(chan string, 1)
 	go func() {
 		var answer string
-		fmt.Fscanln(tty, &answer)
+		fmt.Fscanln(ttyIn, &answer)
 		answerCh <- answer
 	}()
 	select {

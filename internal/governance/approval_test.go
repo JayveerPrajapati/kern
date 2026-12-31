@@ -3,6 +3,7 @@ package governance
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -231,6 +232,9 @@ func TestFallbackApprovalIDUniqueAndFormatted(t *testing.T) {
 // persist a decision, the in-memory approval must stay pending (resumable),
 // not half-decided. A14.
 func TestApproveRollsBackOnPersistFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX directory chmod 0500 does not block owner writes on Windows")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("root ignores directory permissions")
 	}
@@ -280,6 +284,9 @@ func TestApproveRollsBackOnPersistFailure(t *testing.T) {
 // log-and-continue) so the caller can fail closed instead of parking an
 // un-reviewable gate that no other process can see or approve. A13.
 func TestRequestSurfacesPersistFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX directory chmod 0500 does not block owner writes on Windows")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("root ignores directory permissions")
 	}

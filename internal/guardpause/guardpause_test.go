@@ -73,6 +73,7 @@ func setupPauseEnv(t *testing.T) (root, registry, audit string) {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	root = t.TempDir()
 	registry = filepath.Join(home, ".kern", "guard", "pauses.jsonl")
 	audit = filepath.Join(home, ".kern", "audit", "bypass.jsonl")

@@ -1,6 +1,7 @@
 package tasklife
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -88,7 +89,7 @@ func TestImpactListsAffectedFiles(t *testing.T) {
 	// both must appear, deduped and sorted.
 	var sawHandler, sawMain bool
 	for _, f := range rep.Files {
-		switch f {
+		switch filepath.ToSlash(f) {
 		case "web/handler.go":
 			sawHandler = true
 		case "main.go":

@@ -3,6 +3,7 @@ package governance
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -73,7 +74,7 @@ func TestSaveLoadOrgPolicyRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat %s: %v", OrgPolicyPath(root), err)
 	}
-	if fi.Mode().Perm() != 0o600 {
+	if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Errorf("org policy file mode = %o, want 0600", fi.Mode().Perm())
 	}
 }

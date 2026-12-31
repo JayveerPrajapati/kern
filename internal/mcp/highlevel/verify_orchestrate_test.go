@@ -3,6 +3,7 @@ package highlevel
 import (
 	"context"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -21,7 +22,7 @@ func TestVerifyMapsFailedTestsToIndexedSymbols(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Verify(full=true): %v", err)
 	}
-	want := "TestFullOnlyFailure -> b.TestFullOnlyFailure — b/b_test.go:5"
+	want := "TestFullOnlyFailure -> b.TestFullOnlyFailure — " + filepath.FromSlash("b/b_test.go:5")
 	if !strings.Contains(out, want) {
 		t.Errorf("full failure output missing indexed anchor %q:\n%s", want, out)
 	}

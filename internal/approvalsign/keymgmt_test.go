@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -24,17 +25,19 @@ func TestInspectAbsentAndPresent(t *testing.T) {
 	if !present.Exists || present.Fingerprint != Fingerprint(pub) {
 		t.Fatalf("present key must carry the public fingerprint, got %+v", present)
 	}
-	if present.Mode.Perm()&0o077 != 0 {
-		t.Errorf("key mode %04o is not private", present.Mode)
-	}
-	if w := present.PermWarning(); w != "" {
-		t.Errorf("private key must not warn: %s", w)
-	}
-	if err := os.Chmod(path, 0o644); err != nil {
-		t.Fatalf("chmod: %v", err)
-	}
-	if w := Inspect(path).PermWarning(); w == "" {
-		t.Error("group-readable key must warn")
+	if runtime.GOOS != "windows" {
+		if present.Mode.Perm()&0o077 != 0 {
+			t.Errorf("key mode %04o is not private", present.Mode)
+		}
+		if w := present.PermWarning(); w != "" {
+			t.Errorf("private key must not warn: %s", w)
+		}
+		if err := os.Chmod(path, 0o644); err != nil {
+			t.Fatalf("chmod: %v", err)
+		}
+		if w := Inspect(path).PermWarning(); w == "" {
+			t.Error("group-readable key must warn")
+		}
 	}
 }
 
@@ -84,7 +87,9 @@ func TestRotateFileKeepsMaterial(t *testing.T) {
 	if string(data) != "0123456789abcdef0123456789abcdef" {
 		t.Errorf("backup content changed: %q", data)
 	}
-	if fi, err := os.Stat(backup); err != nil || fi.Mode().Perm()&0o077 != 0 {
-		t.Errorf("backup mode is not private: %v %v", fi, err)
+	if runtime.GOOS != "windows" {
+		if fi, err := os.Stat(backup); err != nil || fi.Mode().Perm()&0o077 != 0 {
+			t.Errorf("backup mode is not private: %v %v", fi, err)
+		}
 	}
 }

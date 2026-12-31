@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -247,6 +248,14 @@ func TestPrecedenceStrings(t *testing.T) {
 func TestStringsSplitColonOrComma(t *testing.T) {
 	t.Setenv("KERN_TEST_SPLIT", "a:b, c")
 	got := StringsSplit("", "KERN_TEST_SPLIT", "mcp.roots", nil, splitColonOrComma)
+	if runtime.GOOS == "windows" {
+		// On Windows, drive letters (C:\...) contain ':', so the splitter
+		// splits only on ',' / ';'.
+		if len(got) != 2 || got[0] != "a:b" || got[1] != "c" {
+			t.Fatalf("got %v", got)
+		}
+		return
+	}
 	if len(got) != 3 || got[0] != "a" || got[1] != "b" || got[2] != "c" {
 		t.Fatalf("got %v", got)
 	}
@@ -288,7 +297,7 @@ func TestMalformedFileWarnsAndDefaults(t *testing.T) {
 	if got != "default-provider" {
 		t.Fatalf("malformed file must fall back to default: got %q", got)
 	}
-	if !strings.Contains(warn, "kern: ignoring malformed") || !strings.Contains(warn, ".kern/config.json") {
+	if !strings.Contains(warn, "kern: ignoring malformed") || !strings.Contains(filepath.ToSlash(warn), ".kern/config.json") {
 		t.Fatalf("expected one-line malformed warning, got %q", warn)
 	}
 

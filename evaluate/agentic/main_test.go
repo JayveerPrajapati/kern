@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -73,6 +74,9 @@ func loadResults(t *testing.T, path string) Results {
 // on stdout (captured as events.jsonl) and edits the workspace, then checks
 // pass/fail, token extraction, and the workspace delta.
 func TestRunEndToEnd(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires POSIX sh and executable script bits")
+	}
 	dir := t.TempDir()
 	tasksDir := filepath.Join(dir, "tasks")
 	stubTask(t, tasksDir, "demo")
@@ -106,6 +110,9 @@ func TestRunEndToEnd(t *testing.T) {
 // TestTimeoutKillsProcess pins the hard per-run deadline: a sleeping arm is
 // killed, recorded as timed out, and never passes.
 func TestTimeoutKillsProcess(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires POSIX sh and executable script bits")
+	}
 	dir := t.TempDir()
 	tasksDir := filepath.Join(dir, "tasks")
 	stubTask(t, tasksDir, "demo")
@@ -134,6 +141,9 @@ func TestTimeoutKillsProcess(t *testing.T) {
 // from kept artifacts even when the arms file now names a command that
 // would leave a marker if executed — and leaves no marker.
 func TestRescoreNeverRunsArms(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires POSIX sh and executable script bits")
+	}
 	dir := t.TempDir()
 	tasksDir := filepath.Join(dir, "tasks")
 	stubTask(t, tasksDir, "demo")
@@ -168,6 +178,9 @@ func TestRescoreNeverRunsArms(t *testing.T) {
 // the fixture copy (copyDir is used for workspaces; the same mode logic
 // applies to any executable shipped in a fixture).
 func TestCopyDirPreservesExecBit(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX executable mode bit is not enforced on Windows")
+	}
 	src := t.TempDir()
 	dst := t.TempDir()
 	script := filepath.Join(src, "run.sh")
