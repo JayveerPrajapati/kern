@@ -1,3 +1,7 @@
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::SystemTime;
+
 use rayon::prelude::*;
 use rusqlite::Connection;
 use serde::Serialize;
@@ -18,6 +22,84 @@ struct VectorRow {
     line: i64,
     scale: f64,
     vec: Vec<u8>,
+}
+
+struct CachedVectors {
+    mtime: Option<SystemTime>,
+    len: u64,
+    last_used: u64,
+    rows: Arc<Vec<VectorRow>>,
+}
+
+const MAX_VEC_CACHE_ENTRIES: usize = 4;
+
+static VEC_CACHE: OnceLock<Mutex<HashMap<(String, String), CachedVectors>>> = OnceLock::new();
+static VEC_CACHE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+fn load_vectors_cached(db: &str, model: &str) -> Result<Arc<Vec<VectorRow>>, String> {
+    let meta = std::fs::metadata(db).ok();
+    let mtime = meta.as_ref().and_then(|m| m.modified().ok());
+    let len = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+    let key = (db.to_string(), model.to_string());
+
+    let cache = VEC_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(mut guard) = cache.lock() {
+        if let Some(entry) = guard.get_mut(&key) {
+            if entry.mtime == mtime && entry.len == len {
+                entry.last_used = VEC_CACHE_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                return Ok(Arc::clone(&entry.rows));
+            }
+        }
+    }
+
+    let conn = Connection::open(db).map_err(|e| e.to_string())?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT e.symbol_rowid, s.name, s.file, s.line, e.scale, e.vec
+             FROM symbol_embeddings e
+             JOIN symbols s ON s.rowid = e.symbol_rowid
+             WHERE e.model = ?1",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows_iter = stmt
+        .query_map([model], |r| {
+            Ok(VectorRow {
+                rowid: r.get(0)?,
+                name: r.get(1)?,
+                file: r.get(2)?,
+                line: r.get(3)?,
+                scale: r.get(4)?,
+                vec: r.get(5)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+
+    let rows: Arc<Vec<VectorRow>> = Arc::new(
+        rows_iter
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?,
+    );
+    if let Ok(mut guard) = cache.lock() {
+        if !guard.contains_key(&key) && guard.len() >= MAX_VEC_CACHE_ENTRIES {
+            if let Some(oldest_key) = guard
+                .iter()
+                .min_by_key(|(_, v)| v.last_used)
+                .map(|(k, _)| k.clone())
+            {
+                guard.remove(&oldest_key);
+            }
+        }
+        guard.insert(
+            key,
+            CachedVectors {
+                mtime,
+                len,
+                last_used: VEC_CACHE_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+                rows: Arc::clone(&rows),
+            },
+        );
+    }
+    Ok(rows)
 }
 
 /// Scalar fallback for int8-quantized cosine similarity.
@@ -123,41 +205,17 @@ pub fn vec_search(
         return Ok(Vec::new());
     }
 
-    let conn = Connection::open(db).map_err(|e| e.to_string())?;
-    let mut stmt = conn
-        .prepare(
-            "SELECT e.symbol_rowid, s.name, s.file, s.line, e.scale, e.vec
-             FROM symbol_embeddings e
-             JOIN symbols s ON s.rowid = e.symbol_rowid
-             WHERE e.model = ?1",
-        )
-        .map_err(|e| e.to_string())?;
-    let rows_iter = stmt
-        .query_map([model], |r| {
-            Ok(VectorRow {
-                rowid: r.get(0)?,
-                name: r.get(1)?,
-                file: r.get(2)?,
-                line: r.get(3)?,
-                scale: r.get(4)?,
-                vec: r.get(5)?,
-            })
-        })
-        .map_err(|e| e.to_string())?;
-
-    let rows: Vec<VectorRow> = rows_iter
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| e.to_string())?;
+    let rows = load_vectors_cached(db, model)?;
 
     let mut matches: Vec<VecMatch> = rows
-        .into_par_iter()
+        .par_iter()
         .filter_map(|row| {
             let score = cosine_int8(&row.vec, row.scale, query, query_norm_sq);
             if score > 0.0 {
                 Some(VecMatch {
                     symbol_rowid: row.rowid,
-                    name: row.name,
-                    file: row.file,
+                    name: row.name.clone(),
+                    file: row.file.clone(),
                     line: row.line,
                     score,
                 })

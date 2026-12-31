@@ -83,7 +83,11 @@ func TestCaptureOutputEmpty(t *testing.T) {
 // TestCaptureOutputBadRootDegrades: an unwritable root must degrade to the
 // clipped output with no LogPath — never an error.
 func TestCaptureOutputBadRootDegrades(t *testing.T) {
-	clipped, rel := captureOutput("/nonexistent/root-xyz", time.Now(), "build", "some output", false)
+	badRoot := filepath.Join(t.TempDir(), "not-a-dir")
+	if err := os.WriteFile(badRoot, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	clipped, rel := captureOutput(badRoot, time.Now(), "build", "some output", false)
 	if !strings.Contains(clipped, "some output") {
 		t.Errorf("clipped = %q, want the output retained", clipped)
 	}

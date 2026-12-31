@@ -67,9 +67,19 @@ func captureOutput(root string, now time.Time, check, output string, ok bool) (c
 		auditdiag.PruneRunDirs(filepath.Join(root, ".kern", "audit"), auditdiag.VerifyLogKeep())
 	}
 	if err := os.WriteFile(abs, []byte(output), 0o644); err != nil {
-		return tail(output, lim), ""
+		return applyDiagBudget(output, lim, ok), ""
 	}
-	return tail(output, lim), rel
+	return applyDiagBudget(output, lim, ok), rel
+}
+
+func applyDiagBudget(output string, capRunes int, ok bool) string {
+	clipped := tail(output, capRunes)
+	if !ok {
+		if budget := MaxDiagTokens(); budget > 0 {
+			return CompressDiagnostics(clipped, budget)
+		}
+	}
+	return clipped
 }
 
 // tail returns the last n runes of s — the actionable end of a noisy log

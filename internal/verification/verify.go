@@ -307,6 +307,14 @@ func looksLikeRoute(m, root string) bool {
 	if hasSourcePathSegment(segs) {
 		return false
 	}
+	// Reject standard Unix FHS absolute filesystem paths even when running on
+	// Windows where /usr, /etc, /var, etc. do not exist on the local drive.
+	if len(segs) >= 2 {
+		switch segs[0] {
+		case "usr", "etc", "var", "opt", "bin", "sbin", "tmp", "home", "proc", "dev":
+			return false
+		}
+	}
 	p := m
 	rootAbs := ""
 	if root != "" {

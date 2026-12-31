@@ -221,7 +221,7 @@ var defaultSuppressions = []Suppression{
 	},
 	{
 		File:   "evaluate/bench/main.go",
-		Line:   506,
+		Line:   507,
 		Rule:   "unsafe-http",
 		Reason: "benchmark fixture code, not a real HTTP flow: the Client and its variable base URL live inside the fixtureMicroservice raw-string const (evaluate/bench harness corpus) — synthetic sample code the scanner matches as file bytes, never compiled or executed.",
 	},
@@ -413,7 +413,7 @@ var defaultSuppressions = []Suppression{
 	},
 	{
 		File:   "internal/llm/localcli.go",
-		Line:   92,
+		Line:   97,
 		Rule:   "unsafe-exec",
 		Reason: "local CLI LLM provider: argv from the operator-configured provider command — operator config authorship.",
 	},
@@ -443,13 +443,13 @@ var defaultSuppressions = []Suppression{
 	},
 	{
 		File:   "internal/lspbridge/bridge.go",
-		Line:   293,
+		Line:   339,
 		Rule:   "unsafe-exec",
 		Reason: "launches the configured LSP server command — operator config authorship, no user-injectable input.",
 	},
 	{
 		File:   "internal/mcp/provenance/provenance.go",
-		Line:   291,
+		Line:   295,
 		Rule:   "unsafe-exec",
 		Reason: "fixed-argv git plumbing: the only variables are the trusted repo root and internally derived paths/commit ranges — no shell, no user-controlled command string.",
 	},
@@ -554,7 +554,7 @@ var defaultSuppressions = []Suppression{
 	},
 	{
 		File:   "internal/setup/install_global_git.go",
-		Line:   218,
+		Line:   219,
 		Rule:   "unsafe-exec",
 		Reason: "git config --global core.hooksPath <hooksDir>: fixed argv, operator-invoked setup.",
 	},
@@ -578,15 +578,14 @@ var defaultSuppressions = []Suppression{
 	},
 	{
 		File:   "internal/validate/validate.go",
-		Line:   497,
+		Line:   607,
 		Rule:   "unsafe-exec",
 		Reason: "validation sandbox executor: runs the declared command inside the kern sandbox (seatbelt/unshare isolation) — isolation is the control.",
 	},
 	{
 		File:   "internal/verification/compliance.go",
-		Line:   58,
 		Rule:   "unsafe-exec",
-		Reason: "govulncheck -json: fixed argv scanner invocation.",
+		Reason: "native audit tool invocations (govulncheck, npm audit, pip-audit, cargo audit): fixed argv scanner invocation.",
 	},
 	{
 		File:   "internal/verification/manifests.go",
