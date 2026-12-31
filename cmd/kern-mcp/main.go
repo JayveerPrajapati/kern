@@ -21,9 +21,13 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"runtime/debug"
+	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
+	"github.com/JayveerPrajapati/kern/internal/accel"
 	"github.com/JayveerPrajapati/kern/internal/index"
 	"github.com/JayveerPrajapati/kern/internal/mcp"
 	"github.com/JayveerPrajapati/kern/internal/mcp/transport"
@@ -80,6 +84,36 @@ func preindexRoots(entries []string) error {
 		}
 	}
 	return nil
+}
+
+func configureMemoryLimit() {
+	// Keep kern-mcp RAM bounded across all OSes (matching daemon defaults):
+	// tighter GC pacing prevents 2x heap overshoot during index/graph hydration,
+	// and a configurable soft limit encourages scavenging back to the OS.
+	debug.SetGCPercent(50)
+	const defaultLimitMiB = 256
+	mib := defaultLimitMiB
+	if raw := strings.TrimSpace(os.Getenv("KERN_MCP_MEM_LIMIT")); raw != "" {
+		if n, err := strconv.Atoi(strings.TrimSuffix(strings.ToLower(raw), "mib")); err == nil && n > 0 {
+			mib = n
+		}
+	}
+	debug.SetMemoryLimit(int64(mib) << 20)
+}
+
+func startMemoryTrimLoop(ctx context.Context) {
+	go func() {
+		t := time.NewTicker(30 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				debug.FreeOSMemory()
+			}
+		}
+	}()
 }
 
 func main() {
@@ -148,6 +182,11 @@ KERN_ALLOW_EXEC — full reference: docs/mcp/protocol.md
 		os.Exit(2)
 	}
 	mcp.SetServerVersion(version)
+	configureMemoryLimit()
+	if err := accel.RequireEnabled(); err != nil {
+		fmt.Fprintln(os.Stderr, "kern-mcp:", err)
+		os.Exit(2)
+	}
 	_ = optimize.EnsureRecorder()
 	// R6 (MCP audit 2026-10-25): --preindex warms project roots
 	// synchronously before serving, so a deploy script can warm the roots it
@@ -161,6 +200,7 @@ KERN_ALLOW_EXEC — full reference: docs/mcp/protocol.md
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	startMemoryTrimLoop(ctx)
 	if *httpAddr != "" {
 		// Transport auto-selection (see mcp.ResolveHTTPAddr): "auto"/"uds"
 		// serve on a 0600 unix socket in a fresh 0700 temp dir — the secure

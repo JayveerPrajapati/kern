@@ -716,6 +716,9 @@ func dedupeSorted(in []string) []string {
 
 // CallersOf returns the functions that call a given symbol name.
 func (ix *Index) CallersOf(symbol string) []string {
+	if ix.Slim {
+		return ix.LookupCallers(symbol)
+	}
 	return ix.Callers[symbol]
 }
 
@@ -814,6 +817,9 @@ func uniqueReceiverQualifiedSymbol(ix *Index, c string, foreignImportBases, defi
 // keys attribute only to the exact symbol they resolve to. A cross-package
 // bare caller is never attributed to a same-named symbol.
 func (ix *Index) callersForLegacy(s Symbol) []string {
+	if ix.Slim {
+		return dedupeSorted(ix.LookupCallers(s.FullName()))
+	}
 	exact := ix.Callers[s.FullName()]
 	if s.Receiver != "" || len(ix.symbolsFor(s.Name)) == 1 || s.File == "" {
 		out := dedupeSorted(exact)

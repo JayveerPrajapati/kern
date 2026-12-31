@@ -2,6 +2,7 @@ package index
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -54,13 +55,44 @@ func Helper%d() string {
 // TestBuildParallelPoolPathMatchesSerial: the streamed pool path must produce
 // an index byte-identical to the serial build, and two pool-path builds must
 // be byte-identical to each other (the determinism the freshness/identity
-// proofs rely on).
+// proofs rely on). Uses test hooks to lower parallelMin and reorderWindow so
+// normal runs exercise the bounded-window pool path in ~1s instead of building
+// 1152+ files.
 func TestBuildParallelPoolPathMatchesSerial(t *testing.T) {
+	prevMin := parallelMinOverride
+	prevWin := reorderWindow
+	parallelMinOverride = 32
+	reorderWindow = 48
+	defer func() {
+		parallelMinOverride = prevMin
+		reorderWindow = prevWin
+	}()
+
+	tuns := resolveTunables(&buildConfig{}, resolveResources())
+	target := tuns.parallelMin + 16
+	if target < int(reorderWindow)+16 {
+		target = int(reorderWindow) + 16
+	}
+	runParallelPoolPathMatchesSerial(t, target)
+}
+
+// TestBuildParallelPoolPathMatchesSerial_Full runs the full 1152+ file stress
+// fixture at production parallelMin and reorderWindow bounds when
+// KERN_FULL_PARALLEL_TEST=1 is set (and -short is not).
+func TestBuildParallelPoolPathMatchesSerial_Full(t *testing.T) {
+	if testing.Short() || os.Getenv("KERN_FULL_PARALLEL_TEST") != "1" {
+		t.Skip("set KERN_FULL_PARALLEL_TEST=1 (without -short) for full 1152-file pool stress test")
+	}
 	tuns := resolveTunables(&buildConfig{}, resolveResources())
 	target := tuns.parallelMin + 128
-	if target < reorderWindow+64 {
-		target = reorderWindow + 64
+	if target < int(reorderWindow)+64 {
+		target = int(reorderWindow) + 64
 	}
+	runParallelPoolPathMatchesSerial(t, target)
+}
+
+func runParallelPoolPathMatchesSerial(t *testing.T, target int) {
+	t.Helper()
 	dir := parallelStreamTree(t, target)
 
 	serial, err := buildSerial(dir, &buildConfig{})

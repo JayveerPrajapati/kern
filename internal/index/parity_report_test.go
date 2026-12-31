@@ -288,18 +288,15 @@ func TestParityReportPerLanguage(t *testing.T) {
 	reports := measureParityFixtures(t)
 
 	// Stable-summary pin: the exact measured precision/recall per language at
-	// HEAD (updated 2026-10-19 with the @overload fixture extension: the
-	// Overloaded class adds one documented declaration-line artifact edge,
-	// dropping python precision 0.667 -> 8/13; recall stays 1.0 on every
+	// HEAD. Declaration-line self-calls are filtered by the regex extractor,
+	// so regex-only edges are empty and precision/recall are both 1.0 on every
 	// language — the subset contract holds perfectly: the regex path surfaces
-	// every tree-sitter edge. Precision is below 1.0 by exactly the
-	// DOCUMENTED declaration-line artifacts (regexExtraEdges: 5 java, 5
-	// python, 4 typescript) — verified below. Update deliberately when an
-	// extractor improvement shifts the numbers.
+	// every tree-sitter edge. Update deliberately when an extractor
+	// improvement shifts the numbers.
 	pinned := map[string][2]float64{
-		"java":       {0.5454545454545454, 1.0},
-		"python":     {0.6153846153846154, 1.0},
-		"typescript": {0.6923076923076923, 1.0},
+		"java":       {1.0, 1.0},
+		"python":     {1.0, 1.0},
+		"typescript": {1.0, 1.0},
 	}
 	for i := range reports {
 		p, ok := pinned[reports[i].lang]
@@ -310,11 +307,8 @@ func TestParityReportPerLanguage(t *testing.T) {
 		reports[i].pinnedPrec, reports[i].pinnedRec = p[0], p[1]
 	}
 
-	// Every regex-only edge must be a DOCUMENTED declaration-line artifact
-	// (regexExtraEdges) — the explanation, not a failure. The parity gate
-	// hard-asserts this per edge; the report renders it as the precision
-	// story so the low precision numbers are provably the documented subset
-	// behavior, never a surprise.
+	// Every regex-only edge must be documented (regexExtraEdges). None
+	// remain at HEAD; the parity gate hard-asserts this per edge.
 	for _, r := range reports {
 		if r.edges.reOnly != len(regexExtraEdges[r.lang]) {
 			t.Errorf("%s: %d regex-only edges but regexExtraEdges documents %d — undocumented regex-only edges would fail the gate",
@@ -332,7 +326,7 @@ func TestParityReportPerLanguage(t *testing.T) {
 	// single dropped shared edge at current corpus sizes (tsEdges 4-9 per
 	// language, recall pinned at exactly 1.0) fails BOTH layers — floor and
 	// exact pin. Precision's floor stays lower because java's documented
-	// declaration-line artifacts keep measured precision at 0.545-0.692.
+	// documented regex-only artifact (none remain at HEAD).
 	const (
 		floorPrecision = 0.45
 		floorRecall    = 0.95

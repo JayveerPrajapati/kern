@@ -462,7 +462,9 @@ func buildSerial(abs string, cfg *buildConfig) (*Index, error) {
 // (roughly 2x index peak memory). With the window, pending stays bounded by
 // reorderWindow plus in-flight workers. Output stays byte-identical: the merge
 // still applies results strictly in seq order.
-const reorderWindow = 1024
+// reorderWindow is a package var (not const) so tests can shrink it to exercise
+// the bounded-window pool path without building 1000+ fixture files.
+var reorderWindow int64 = 1024
 
 // reorderBackoff is how long a worker sleeps when the reorder window is
 // full (its claim index runs ahead of the merge cursor, which is waiting

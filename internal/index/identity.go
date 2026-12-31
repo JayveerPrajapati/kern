@@ -138,9 +138,11 @@ type persistedFreshness struct {
 }
 
 // persistFreshnessSnapshot writes the completed content walk beside the index.
-// Best-effort: a failure only costs the next process a full walk.
+// Best-effort: a failure only costs the next process a full walk. Git roots
+// skip it entirely: the git tree-OID path never needs the cross-process stat
+// gate, and skipping avoids serializing the whole per-file map on every walk.
 func (ix *Index) persistFreshnessSnapshot(obs indexwatch.WalkObservation) {
-	if ix == nil || ix.Root == "" || obs.Hashes == nil {
+	if ix == nil || ix.Root == "" || obs.Hashes == nil || isGitWorktree(ix.Root) {
 		return
 	}
 	data, err := json.Marshal(persistedFreshness{
@@ -170,21 +172,21 @@ func (ix *Index) persistFreshnessSnapshot(obs indexwatch.WalkObservation) {
 		_ = tmp.Close()
 		return
 	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		return
-	}
 	if err := tmp.Close(); err != nil {
 		return
 	}
+	// No fsync: this is a best-effort cross-process cache, not canonical
+	// index state. The atomic rename keeps readers from seeing a torn file;
+	// a power loss only costs the next process one content walk.
 	_ = os.Rename(name, path)
 }
 
 // loadPersistedFreshness seeds the in-memory stat-gate with the observation a
 // previous process persisted, so a non-git root's staleness check can be
-// stat-only instead of re-reading and re-hashing every file.
+// stat-only instead of re-reading and re-hashing every file. Git roots skip
+// the read/decode: their tree-OID path answers freshness without the gate.
 func (ix *Index) loadPersistedFreshness() {
-	if ix == nil || ix.Root == "" {
+	if ix == nil || ix.Root == "" || isGitWorktree(ix.Root) {
 		return
 	}
 	data, err := os.ReadFile(filepath.Join(ix.Root, ".kern", freshnessSnapshotFile))

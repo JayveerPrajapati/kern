@@ -17,8 +17,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
+	"time"
 )
 
 // resolveCacheDir computes the kern cache root from the environment. It is
@@ -53,12 +55,19 @@ var (
 	dirEnvKey string // "XDG_CACHE_HOME|HOME" the memoized dir was resolved for
 	dirVal    string
 
-	maintainWG sync.WaitGroup
+	maintainMu      sync.Mutex
+	maintainCond    = sync.NewCond(&maintainMu)
+	maintainPending int
+	maintainRunMu   sync.Mutex // serializes in-process MaintainOnce passes
 )
 
 // WaitForMaintain blocks until all outstanding async MaintainOnce background passes finish.
 func WaitForMaintain() {
-	maintainWG.Wait()
+	maintainMu.Lock()
+	for maintainPending > 0 {
+		maintainCond.Wait()
+	}
+	maintainMu.Unlock()
 }
 
 // Dir returns the kern cache root, honouring XDG_CACHE_HOME. The root is
@@ -66,7 +75,7 @@ func WaitForMaintain() {
 // previously re-resolved env + home + joined the path. If a test or caller
 // changes XDG_CACHE_HOME/HOME, the memo is invalidated and re-resolved.
 func Dir() string {
-	envKey := os.Getenv("XDG_CACHE_HOME") + "|" + os.Getenv("HOME") + "|" + os.Getenv("KERN_CACHE_DIR")
+	envKey := os.Getenv("XDG_CACHE_HOME") + "|" + os.Getenv("HOME") + "|" + os.Getenv("USERPROFILE") + "|" + os.Getenv("KERN_CACHE_DIR")
 	dirMu.Lock()
 	defer dirMu.Unlock()
 	if dirVal == "" || dirEnvKey != envKey {
@@ -126,16 +135,28 @@ func Hash(b []byte) string {
 
 // Store writes v as JSON under key. Keys are namespaced with a subdir.
 func Store(key string, v any) error {
-	if os.Getenv("KERN_READONLY") == "1" {
+	if ReadOnly() || os.Getenv("KERN_READONLY") == "1" {
 		return nil // read-path persistence suppressed for read-only sessions
 	}
 	// opportunistic GC of the data dir this key lives in (rate-limited to
 	// once an hour by the .maintained-at marker); best-effort and async so a
 	// due GC pass (recursive walk + gzip + trim) never blocks the write.
 	if os.Getenv("KERN_CACHE_DISABLE_ASYNC_GC") != "1" {
-		maintainWG.Add(1)
+		// Track pending passes with a mutex+cond instead of a WaitGroup so a
+		// Store racing WaitForMaintain cannot trigger WaitGroup Add/Wait
+		// misuse (and Wait cannot return while a pass is still being queued).
+		maintainMu.Lock()
+		maintainPending++
+		maintainMu.Unlock()
 		go func() {
-			defer maintainWG.Done()
+			defer func() {
+				maintainMu.Lock()
+				maintainPending--
+				if maintainPending == 0 {
+					maintainCond.Broadcast()
+				}
+				maintainMu.Unlock()
+			}()
 			MaintainOnce(Path("data"))
 		}()
 	}
@@ -179,7 +200,14 @@ func atomicWrite(path string, data []byte) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmpName, path)
+	for attempt := 0; attempt < 15; attempt++ {
+		err = os.Rename(tmpName, path)
+		if err == nil || runtime.GOOS != "windows" {
+			return err
+		}
+		time.Sleep(time.Duration(attempt+1) * 2 * time.Millisecond)
+	}
+	return err
 }
 
 // Load reads JSON previously stored under key. Returns os.ErrNotExist if

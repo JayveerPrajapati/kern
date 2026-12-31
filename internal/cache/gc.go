@@ -51,6 +51,9 @@ const maintainMarker = ".maintained-at"
 // counted but nothing on disk is modified.
 func Maintain(dir string, archiveAfter, evictAfter time.Duration, dryRun bool) (archived, evicted int, err error) {
 	now := time.Now()
+	// A plain .json and its .gz twin are one logical cache entry; count (and
+	// remove) them once even if the walk still sees the twin after removal.
+	evictedBases := map[string]bool{}
 	walkErr := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			// Only the ROOT dir error aborts the walk (missing/unreadable
@@ -80,13 +83,17 @@ func Maintain(dir string, archiveAfter, evictAfter time.Duration, dryRun bool) (
 		}
 		age := now.Sub(info.ModTime())
 		if evictAfter > 0 && age > evictAfter {
+			base := strings.TrimSuffix(path, ".gz")
+			if !evictedBases[base] {
+				evictedBases[base] = true
+				evicted++
+			}
 			if !dryRun {
 				_ = os.Remove(path)
 				if !isGz {
 					_ = os.Remove(path + ".gz")
 				}
 			}
-			evicted++
 			return nil
 		}
 		if isGz {
@@ -222,6 +229,8 @@ func TrimToBudget(dir string, maxBytes int64, dryRun bool) (int, error) {
 // marker write is best-effort too, so concurrent processes racing here are
 // harmless — the worst case is two overlapping passes.
 func MaintainOnce(dir string) {
+	maintainRunMu.Lock()
+	defer maintainRunMu.Unlock()
 	if !maintainDue(dir) {
 		return
 	}
@@ -286,6 +295,9 @@ func gzipFile(path string) error {
 		return err
 	}
 	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := in.Close(); err != nil {
 		return err
 	}
 	if err := os.Chtimes(tmpName, info.ModTime(), info.ModTime()); err != nil {
