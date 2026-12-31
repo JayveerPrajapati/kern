@@ -70,7 +70,7 @@ func TestInstallShWireFlagOptsIn(t *testing.T) {
 		t.Skipf("sh not available: %v", err)
 	}
 	script := filepath.Join(repoRoot(t), "install.sh")
-	cmd := exec.Command("sh", "-c", `KERN_SKIP_DISPATCH=1 KERN_AUTO_WIRE= . "$KERN_TEST_SCRIPT" --wire; printf '%s\n' "$WIRE"`)
+	cmd := exec.Command("sh", "-c", `KERN_SKIP_DISPATCH=1 KERN_AUTO_WIRE= ; set -- --wire ; . "$KERN_TEST_SCRIPT" ; printf '%s\n' "$WIRE"`)
 	cmd.Env = append(os.Environ(), "KERN_TEST_SCRIPT="+script, "KERN_INSTALL_DIR="+t.TempDir())
 	out, err := cmd.CombinedOutput()
 	if err != nil {

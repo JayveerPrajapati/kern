@@ -109,10 +109,25 @@ function Write-Box {
 
 function Get-Version {
   if ($Version -ne "latest") { return $Version }
+  $channel = $env:KERN_CHANNEL
+  if (-not $channel) { $channel = "latest" }
   $headers = @{ "Accept" = "application/vnd.github+json"; "User-Agent" = "kern-installer" }
   try {
-    $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers $headers
-    return $rel.tag_name
+    if ($channel -eq "latest") {
+      $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers $headers
+      return $rel.tag_name
+    }
+    $rels = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases?per_page=30" -Headers $headers
+    foreach ($r in $rels) {
+      if ($r.draft -or $r.prerelease) { continue }
+      $t = $r.tag_name
+      if ($channel -eq "stable") {
+        if ($t -match '^v?\d+\.\d+\.\d+$') { return $t }
+      } elseif ($t -match $channel) {
+        return $t
+      }
+    }
+    return $null
   } catch {
     return $null
   }
@@ -125,29 +140,57 @@ function Probe-Mcp {
         $initReq = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"kern-installer","version":"1.0"}}}'
         $resp = $initReq | & $McpPath 2>$null | Select-Object -First 1
         if ($resp -and $resp -match '"jsonrpc"') {
-            Write-Host "kern: kern-mcp MCP handshake OK" -ForegroundColor Green
+            Write-Step "kern-mcp MCP handshake OK"
             return $true
         }
     } catch {}
-    Write-Host "kern: warning: kern-mcp did not answer the MCP initialize handshake" -ForegroundColor Yellow
+    Write-Warn "kern-mcp did not answer the MCP initialize handshake"
     return $false
 }
 
 function Verify-Kern {
-    param([string]$PrefixDir)
+    param([string]$PrefixDir, [string]$PrevVersion = "", [switch]$FromGoInstall)
     $kern = Join-Path $PrefixDir "kern.exe"
     $mcp = Join-Path $PrefixDir "kern-mcp.exe"
+    $verStr = ""
     if (Test-Path $kern) {
         try {
-            $ver = (& $kern version 2>$null | Select-Object -First 1)
-            if ($ver -match "kern") {
-                Write-Host "kern: verified $ver" -ForegroundColor Green
+            $verStr = (& $kern version 2>$null | Select-Object -First 1)
+            if ($verStr -match "kern") {
+                Write-Step "Verified $verStr"
             }
         } catch {}
     }
     if (Test-Path $mcp) {
         Probe-Mcp -McpPath $mcp | Out-Null
     }
+    $accel = Join-Path $PrefixDir "kern-accel.exe"
+    $accelStr = "missing"
+    if (Test-Path $accel) {
+        try {
+            $aver = (& $accel --version 2>$null | Select-Object -First 1)
+            if ($aver -match "kern-accel") {
+                Write-Step "Verified sidecar $aver"
+                $accelStr = $aver
+            }
+        } catch {}
+    } else {
+        if ($env:KERN_ACCEL -eq "0" -or $env:KERN_ACCEL_DISABLE -eq "1") {
+            Write-Warn "kern-accel.exe not found in $PrefixDir (KERN_ACCEL=0 bypass)"
+        } elseif ($FromGoInstall) {
+            Write-Warn "kern-accel.exe not installed by the go-install fallback (build it with 'cargo build --release --manifest-path rust/kern-accel/Cargo.toml' or use a release archive)"
+        } else {
+            throw "kern-accel.exe not found in $PrefixDir - required sidecar missing (set `$env:KERN_ACCEL='0' to bypass)"
+        }
+    }
+    $title = if ($PrevVersion) { "kern upgraded" } else { "kern installed" }
+    $verLine = if ($PrevVersion -and $verStr) { "version: $PrevVersion -> $verStr" } else { "version: $verStr" }
+    Write-Host ""
+    Write-Box -Title $title -Lines @(
+        $verLine.Substring(0, [Math]::Min(58, $verLine.Length)),
+        ("sidecar: $accelStr").Substring(0, [Math]::Min(58, ("sidecar: $accelStr").Length)),
+        "next:    kern doctor"
+    )
 }
 
 function Install-Go {
@@ -527,7 +570,7 @@ if ($goarch -ne "amd64" -and $goarch -ne "arm64") {
     if (Get-Command go -ErrorAction SilentlyContinue) {
         $goInstalled = Install-Go -Tag $tag
         if ($goInstalled) {
-            Verify-Kern -PrefixDir $Prefix
+            Verify-Kern -PrefixDir $Prefix -FromGoInstall
             & Wire-Kern
             exit 0
         }
@@ -572,16 +615,24 @@ try {
         }
     }
     if (-not $zip) { $zip = Join-Path $tmp $file }
+    $prevVer = ""
+    $existingKern = Join-Path $Prefix "kern.exe"
+    if (Test-Path $existingKern) {
+        try { $prevVer = (& $existingKern version 2>$null | Select-Object -First 1) } catch {}
+    }
     if (-not (Test-Path $zip)) {
-        Write-Host "kern: downloading $tag ($file)"
+        Write-Step "Downloading $tag ($file)..."
+        $oldPref = $ProgressPreference
+        $ProgressPreference = 'SilentlyContinue'
         try {
             Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
         } catch {
-            Write-Host "kern: no prebuilt asset for Windows at $tag; falling back to go install." -ForegroundColor Yellow
+            $ProgressPreference = $oldPref
+            Write-Warn "No prebuilt asset for Windows at $tag; falling back to go install."
             if (Get-Command go -ErrorAction SilentlyContinue) {
                 $goInstalled = Install-Go -Tag $tag
                 if ($goInstalled) {
-                    Verify-Kern -PrefixDir $Prefix
+                    Verify-Kern -PrefixDir $Prefix -PrevVersion $prevVer -FromGoInstall
                     & Wire-Kern
                     exit 0
                 }
@@ -589,6 +640,8 @@ try {
             }
             Write-Host "kern: download failed and go is not installed." -ForegroundColor Red
             exit 1
+        } finally {
+            $ProgressPreference = $oldPref
         }
     }
 
@@ -625,12 +678,16 @@ try {
     $mcp = Get-ChildItem -Path $tmp -Recurse -Filter "kern-mcp.exe" | Select-Object -First 1
     if ($mcp) { Copy-Binary -Source $mcp.FullName -Dest (Join-Path $Prefix "kern-mcp.exe") }
 
-    # kern-accel.exe is the optional Rust sidecar accelerator; install it
-    # automatically alongside kern.exe when bundled in the release archive.
+    # kern-accel.exe is the required Rust sidecar accelerator; install it
+    # alongside kern.exe from the release archive (KERN_ACCEL=0 bypasses).
     $accel = Get-ChildItem -Path $tmp -Recurse -Filter "kern-accel.exe" | Select-Object -First 1
     if ($accel) {
         Copy-Binary -Source $accel.FullName -Dest (Join-Path $Prefix "kern-accel.exe")
-        Write-Host "installed: $(Join-Path $Prefix 'kern-accel.exe') (Rust sidecar enabled by default)" -ForegroundColor Green
+        Write-Host "installed: $(Join-Path $Prefix 'kern-accel.exe') (required Rust sidecar)" -ForegroundColor Green
+    } elseif ($env:KERN_ACCEL -eq "0" -or $env:KERN_ACCEL_DISABLE -eq "1") {
+        Write-Warn "kern-accel.exe not in archive (KERN_ACCEL=0)"
+    } else {
+        throw "kern-accel.exe missing from archive - set `$env:KERN_ACCEL='0' to install without the required sidecar"
     }
 
     # Best-effort cleanup of binaries renamed aside by a previous update.
@@ -643,8 +700,8 @@ try {
         Where-Object { $_.Name -match '^kern(\.exe|\.exe\.[0-9a-f]{32})\.old$' } |
         Remove-Item -Force -ErrorAction SilentlyContinue
 
-    Write-Host "installed: $(Join-Path $Prefix 'kern.exe') ($tag)"
-    Verify-Kern -PrefixDir $Prefix
+    Write-Step "Installed kern.exe ($tag)"
+    Verify-Kern -PrefixDir $Prefix -PrevVersion $prevVer
     & Wire-Kern
 } finally {
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue

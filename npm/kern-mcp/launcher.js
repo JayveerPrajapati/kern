@@ -186,10 +186,10 @@ async function download() {
   return bin;
 }
 
-function main() {
+async function main() {
   let bin;
   try {
-    bin = resolveBinary();
+    bin = await resolveBinary();
   } catch (err) {
     console.error(`kern-mcp: ${err.message || err}`);
     console.error(
@@ -199,8 +199,17 @@ function main() {
     process.exit(1);
   }
 
-  // If the launcher came from cache/download, prefer a sibling kern-accel if
-  // present; kern itself locates it next to its executable.
+  // kern-accel is the required Rust sidecar (KERN_ACCEL=0 bypasses).
+  const accelBypass =
+    process.env.KERN_ACCEL === "0" || process.env.KERN_ACCEL_DISABLE === "1";
+  const accelName = binaryName().accel;
+  const siblingAccel = path.join(path.dirname(bin), accelName);
+  if (!accelBypass && !executable(siblingAccel) && !findOnPath(accelName)) {
+    console.error(
+      `kern-mcp: required sidecar ${accelName} not found next to ${bin} or on PATH (set KERN_ACCEL=0 to bypass).`
+    );
+    process.exit(1);
+  }
   const child = spawn(bin, process.argv.slice(2), { stdio: "inherit" });
   child.on("error", (err) => {
     console.error(`kern-mcp: failed to start ${bin}: ${err.message}`);
