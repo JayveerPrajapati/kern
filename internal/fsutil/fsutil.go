@@ -109,7 +109,7 @@ func NormalizeRelPath(p string) string {
 // inside the given root (or the process cwd when root is empty).
 func RootedPath(root, p string) (string, error) {
 	if root == "" {
-		if filepath.IsAbs(p) {
+		if filepath.IsAbs(p) || strings.HasPrefix(p, "/") {
 			return "", fmt.Errorf("absolute path requires root argument")
 		}
 		cwd, err := os.Getwd()
@@ -131,6 +131,9 @@ func RootedPath(root, p string) (string, error) {
 // symlinked parent directory (root/link -> /etc) cannot smuggle a write
 // outside the project boundary.
 func WithinRoot(root, file string) (string, error) {
+	if strings.HasPrefix(file, "/") && !filepath.IsAbs(file) {
+		return "", fmt.Errorf("path %q escapes root %s", file, root)
+	}
 	var abs string
 	if filepath.IsAbs(file) {
 		abs = filepath.Clean(file)
@@ -260,7 +263,11 @@ func ConfinePath(root, p, errPrefix string) (string, error) {
 // narrowing.
 func MinimalExecEnv() []string {
 	env := []string{"PATH=" + os.Getenv("PATH")}
-	for _, k := range []string{"HOME", "TMPDIR", "GOPATH", "GOCACHE", "GOMODCACHE", "GOPROXY", "GOTOOLCHAIN"} {
+	for _, k := range []string{
+		"HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "SYSTEMROOT",
+		"TMPDIR", "TMP", "TEMP",
+		"GOPATH", "GOCACHE", "GOMODCACHE", "GOPROXY", "GOTOOLCHAIN",
+	} {
 		if v := os.Getenv(k); v != "" {
 			env = append(env, k+"="+v)
 		}

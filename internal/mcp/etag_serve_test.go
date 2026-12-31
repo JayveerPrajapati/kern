@@ -11,6 +11,7 @@ import (
 	"github.com/JayveerPrajapati/kern/internal/governance"
 	"github.com/JayveerPrajapati/kern/internal/mcp/etag"
 	"github.com/JayveerPrajapati/kern/internal/mcpcatalog"
+	"github.com/JayveerPrajapati/kern/internal/project"
 )
 
 // exploreEtagParams builds a tools/call params blob for kern_explore on root,
@@ -290,6 +291,8 @@ func TestEtagEligibleToolsHaveCatalogProperty(t *testing.T) {
 // the longer bound so both host shapes take the same path.
 func TestEtagContentScopedNotGenerationBound(t *testing.T) {
 	t.Setenv("KERN_MCP_CACHE", "0")
+	t.Setenv("KERN_FRESHNESS_PROOF_CACHE_MS", "0")
+	defer project.SetFreshnessCooldownForTest(20 * time.Millisecond)()
 	root := t.TempDir()
 	write := func(name, body string) {
 		t.Helper()
@@ -313,9 +316,9 @@ func TestEtagContentScopedNotGenerationBound(t *testing.T) {
 		t.Fatal("first response carried no etag")
 	}
 
-	// Sleep past the freshness-probe cooldown (1s without a native watcher,
-	// 5s with one) so the next call actually re-probes and rebuilds.
-	time.Sleep(5500 * time.Millisecond)
+	// Sleep past the overridden freshness-probe cooldown so the next call
+	// actually re-probes and rebuilds.
+	time.Sleep(45 * time.Millisecond)
 
 	// (2) Unrelated edit: b.go grows a new symbol. The staleness probe
 	// detects the changed tree and rebuilds the index (a NEW generation);
@@ -337,7 +340,7 @@ func TestEtagContentScopedNotGenerationBound(t *testing.T) {
 		t.Fatalf("diagnostic: Extra did not resolve after the edit — the index never rebuilt: %q", contentText(r2b))
 	}
 
-	time.Sleep(5500 * time.Millisecond)
+	time.Sleep(45 * time.Millisecond)
 
 	// (3) Own-content edit: Target's body changes -> view text changes ->
 	// the etag flips -> the stale etag must not match.

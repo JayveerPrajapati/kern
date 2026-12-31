@@ -44,8 +44,11 @@ var (
 	// Matches: file.go:20:5: undefined: fmt.Println
 	undefinedPkgRe = regexp.MustCompile(`undefined:\s*([a-zA-Z0-9_]+)\.[a-zA-Z0-9_]+`)
 
-	// Line locator: path/file.go:12:3: message or file.go:12: message
-	diagLineRe = regexp.MustCompile(`(?m)^([^\s:]+\.go):(\d+)(?::(\d+))?:\s*(.+)$`)
+	// Line locator: path/file.ext:12:3: message or file.ext:12: message
+	diagLineRe = regexp.MustCompile(`(?m)^([^\s:]+\.[A-Za-z0-9]+):(\d+)(?::(\d+))?:\s*(.+)$`)
+
+	// Normalized LSP/linter severity prefix: [jdtls/error] or [pyright/warning]
+	lspPrefixRe = regexp.MustCompile(`^\[([^/\]]+)/(error|warning|info|hint)\]\s*(.+)$`)
 )
 
 // ParseDiagnostics parses compiler error output into structured diagnostics.
@@ -61,6 +64,10 @@ func ParseDiagnostics(output string) []Diagnostic {
 		}
 		msg := strings.TrimSpace(m[4])
 		kind := "unknown"
+		if lm := lspPrefixRe.FindStringSubmatch(msg); len(lm) == 4 {
+			kind = "lsp_" + lm[2]
+			msg = strings.TrimSpace(lm[3])
+		}
 		if unusedImportRe.MatchString(msg) {
 			kind = "unused_import"
 		} else if unusedVarRe.MatchString(msg) {

@@ -1446,3 +1446,38 @@ func TestWiringFindingsAdvisoryPrefixesAreWarnings(t *testing.T) {
 		t.Fatalf("normal note must stay ok, got %s", levels["AGENTS.md rules"])
 	}
 }
+
+func TestCheckAccel(t *testing.T) {
+	t.Setenv("KERN_ACCEL", "0")
+	if f := checkAccel(); f.Level != "warn" || f.Check != "kern-accel" {
+		t.Fatalf("checkAccel with KERN_ACCEL=0 = %+v, want warn", f)
+	}
+	t.Setenv("KERN_ACCEL", "")
+	t.Setenv("KERN_ACCEL_DISABLE", "")
+	t.Setenv("PATH", t.TempDir())
+	if f := checkAccel(); f.Level != "fail" || f.Check != "kern-accel" {
+		t.Fatalf("checkAccel with missing binary = %+v, want fail", f)
+	}
+}
+
+func TestCheckConfigHygiene(t *testing.T) {
+	root := t.TempDir()
+	if f := checkConfigHygiene(root); f.Level != "ok" {
+		t.Fatalf("clean root should be ok, got %+v", f)
+	}
+	if err := os.MkdirAll(filepath.Join(root, ".blueprint"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, ".kern"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".blueprint", "config.yaml"), []byte("version: 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".kern", "config.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if f := checkConfigHygiene(root); f.Level != "warn" || !strings.Contains(f.Detail, ".blueprint/config.yaml") {
+		t.Fatalf("expected conflict warning for .blueprint/config.yaml + .kern/config.json, got %+v", f)
+	}
+}

@@ -86,6 +86,7 @@ var mcpCLIAlias = map[string]string{
 	"kern_compact_file":     "compact",
 	"kern_plan_context":     "explain-context",
 	"kern_doc":              "docs",
+	"kern_edit_symbol":      "apply",
 	"kern_mask_pii":         "mask",
 	"kern_memory":           "memory",
 	"kern_skill":            "skills",

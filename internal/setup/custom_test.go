@@ -88,6 +88,7 @@ func TestCustomAdapterMergeOrder(t *testing.T) {
 	root := t.TempDir()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	writeAgentsFile(t, filepath.Join(home, ".config", "kern", "agents.json"), `[
 		{"name": "shared", "path": "user/path.json", "key": "mcpServers"},
@@ -202,6 +203,7 @@ func TestCustomAdapterPathExpansion(t *testing.T) {
 	root := t.TempDir()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("KERN_TEST_DIR", "expanded")
 	cases := []struct {

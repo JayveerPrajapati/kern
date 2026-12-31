@@ -14,6 +14,7 @@ import (
 	"github.com/JayveerPrajapati/kern/internal/cache"
 	"github.com/JayveerPrajapati/kern/internal/mcp/etag"
 	"github.com/JayveerPrajapati/kern/internal/pii"
+	"github.com/JayveerPrajapati/kern/internal/project"
 	"github.com/JayveerPrajapati/kern/internal/serveoutput"
 )
 
@@ -478,6 +479,8 @@ func TestCallToolGovernedResultConditionalFetch(t *testing.T) {
 // therefore never take the pre-render path — a documented safe degradation.
 func TestMaybePreRenderShortCircuit(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("KERN_FRESHNESS_PROOF_CACHE_MS", "0")
+	defer project.SetFreshnessCooldownForTest(20 * time.Millisecond)()
 	root := testRoot(t)
 	f := filepath.Join(root, "main.go")
 	if err := os.WriteFile(f, []byte("package main\n\nfunc foo() string { return \"hi\" }\n"), 0o644); err != nil {
@@ -527,7 +530,7 @@ func TestMaybePreRenderShortCircuit(t *testing.T) {
 	if err := os.Remove(f); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(5500 * time.Millisecond)
+	time.Sleep(45 * time.Millisecond)
 	short = s.maybePreRenderShortCircuit(ctx, "kern_explore", map[string]any{"root": root, "symbol": "foo", "etag": r1.Etag})
 	if short != "" {
 		t.Fatalf("changed identity must not pre-render short-circuit, got %q", short)

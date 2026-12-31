@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -490,6 +491,9 @@ sendAlert(adminEmail);`)
 // TestScanTreeRecordsUnreadableFile: an unreadable file must surface as a
 // warning finding, not silently vanish from a "clean" scan. A15.
 func TestScanTreeRecordsUnreadableFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("chmod 000 is not enforced on Windows owner")
+	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "app.go")
 	if err := os.WriteFile(path, []byte("package app\n"), 0o600); err != nil {

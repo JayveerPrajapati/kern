@@ -12,8 +12,11 @@
 package session
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"runtime"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -25,13 +28,12 @@ import (
 // plus an fswatch subprocess each), so an unbounded map would leak both
 // memory and watcher processes across a long-lived server. Beyond the cap the
 // least-recently-used idle session is evicted and closed (see Cache.For).
-const MaxSessions = 16
+const MaxSessions = 4
 
 // SessionIdleEvict is the minimum idle time before a session is eligible for
-// eviction. Tool calls are short (seconds), so a 10-minute idle threshold
-// never evicts a session a handler is mid-use of, while still bounding the
-// map on servers that touch many distinct roots.
-const SessionIdleEvict = 10 * time.Minute
+// revocation. Tool calls are short (seconds), so a 3-minute idle threshold
+// keeps active sessions warm while releasing memory + watcher processes when idle.
+const SessionIdleEvict = 3 * time.Minute
 
 // entry is one cached project session plus the LRU bookkeeping used for
 // bounded eviction.
@@ -56,6 +58,9 @@ type Cache struct {
 // the entry is removed and before its session is closed, so the owner can
 // drop root-owned companion state (e.g. a per-root platform cache).
 func NewCache(max int, idle time.Duration, onEvict func(root string)) *Cache {
+	if max < 1 {
+		max = 1
+	}
 	return &Cache{max: max, idle: idle, onEvict: onEvict, entries: map[string]*entry{}}
 }
 
@@ -79,14 +84,11 @@ func resolveRoot(root string) string {
 
 // For returns the project session for root, creating and caching one per
 // root so index state and stats identity are shared across tool calls. The
-// cache is bounded (max): inserting beyond the cap evicts the
-// least-recently-used entry that has been idle for at least idle, closing
-// its watcher and releasing its index (and invoking the onEvict callback for
-// root-owned companion state), so a server that touches many distinct roots
-// cannot accumulate a project.Session per root forever. A hit promotes the
-// entry to most-recently-used. The returned error is always nil today; it is
-// part of the signature so callers can distinguish a cache miss from a
-// construction failure without changing the call shape.
+// cache is hard-bounded (max): at capacity it evicts an idle LRU entry, or
+// the LRU entry regardless of idle time if all are active, closing the
+// evicted session and invoking onEvict for its root. A hit promotes the
+// entry to most-recently-used. The returned error is always nil today; it
+// exists so callers can distinguish a miss from a construction failure.
 func (c *Cache) For(root string) (*project.Session, error) {
 	root = resolveRoot(root)
 	c.mu.Lock()
@@ -101,6 +103,9 @@ func (c *Cache) For(root string) (*project.Session, error) {
 	}
 	if len(c.entries) >= c.max {
 		c.evictIdleLocked(now)
+		if len(c.entries) >= c.max {
+			c.evictOldestLocked()
+		}
 	}
 	e := &entry{sess: project.New(root, ""), lastUsed: now}
 	c.entries[root] = e
@@ -132,6 +137,65 @@ func (c *Cache) EvictIdle(now time.Time) {
 	c.evictIdleLocked(now)
 }
 
+// RevokeAllIdle closes and removes EVERY session idle for at least c.idle,
+// invokes onEvict for each, and triggers GC + FreeOSMemory when any session
+// is revoked. A subsequent For(root) transparently rehydrates from disk.
+func (c *Cache) RevokeAllIdle(now time.Time) int {
+	c.mu.Lock()
+	var targets []string
+	for k, e := range c.entries {
+		if now.Sub(e.lastUsed) >= c.idle {
+			targets = append(targets, k)
+		}
+	}
+	evicted := make([]*entry, 0, len(targets))
+	for _, k := range targets {
+		e := c.entries[k]
+		delete(c.entries, k)
+		if c.onEvict != nil {
+			c.onEvict(k)
+		}
+		evicted = append(evicted, e)
+	}
+	c.mu.Unlock()
+
+	for _, e := range evicted {
+		e.sess.Close()
+	}
+	if len(evicted) > 0 {
+		runtime.GC()
+		debug.FreeOSMemory()
+	}
+	return len(evicted)
+}
+
+// StartReaper starts a background ticker that periodically revokes idle
+// sessions until ctx is cancelled or the returned stop function is called.
+func (c *Cache) StartReaper(ctx context.Context, interval time.Duration) func() {
+	if interval <= 0 {
+		interval = 30 * time.Second
+	}
+	rctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		t := time.NewTicker(interval)
+		defer t.Stop()
+		for {
+			select {
+			case <-rctx.Done():
+				return
+			case now := <-t.C:
+				c.RevokeAllIdle(now)
+			}
+		}
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
+}
+
 // evictIdleLocked closes and removes the least-recently-used session entry
 // idle for at least c.idle. Called with c.mu held; a no-op when every cached
 // session is still in recent use (the cap may be exceeded rather than evict a
@@ -151,13 +215,40 @@ func (c *Cache) evictIdleLocked(now time.Time) {
 	if oldestKey == "" {
 		return
 	}
-	e := c.entries[oldestKey]
-	delete(c.entries, oldestKey)
+	c.removeEntryLocked(oldestKey)
+}
+
+// evictOldestLocked removes the least-recently-used entry regardless of idle
+// time. Called with c.mu held when the cache is at capacity and every entry is
+// still recent (the hard cap fallback in For), so the map stays bounded.
+func (c *Cache) evictOldestLocked() {
+	var oldestKey string
+	var oldest time.Time
+	for k, e := range c.entries {
+		if oldestKey == "" || e.lastUsed.Before(oldest) {
+			oldestKey = k
+			oldest = e.lastUsed
+		}
+	}
+	if oldestKey == "" {
+		return
+	}
+	c.removeEntryLocked(oldestKey)
+}
+
+// removeEntryLocked removes key, hands the root to onEvict, and closes the
+// session. Caller must hold c.mu.
+func (c *Cache) removeEntryLocked(key string) {
+	e := c.entries[key]
+	if e == nil {
+		return
+	}
+	delete(c.entries, key)
 	// Hand root-owned companion state to the owner BEFORE closing the
 	// session so the eviction order matches the original: entry removed,
 	// companion state dropped, then the session closed.
 	if c.onEvict != nil {
-		c.onEvict(oldestKey)
+		c.onEvict(key)
 	}
 	e.sess.Close() // project.Session.Close is documented safe to call multiple times
 }

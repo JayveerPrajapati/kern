@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -14,6 +15,9 @@ import (
 // 0600 — a failed run silently stripped executability from every script in
 // the tree (F25).
 func TestRestorePreservesFileMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX execute/mode bits are not enforced on Windows")
+	}
 	root := t.TempDir()
 	script := filepath.Join(root, "run.sh")
 	if err := os.WriteFile(script, []byte("#!/bin/sh\necho hi\n"), 0o755); err != nil {
@@ -72,6 +76,9 @@ func TestRestorePreservesFileMode(t *testing.T) {
 // a sandboxed command that overwrites a 0755 script (and chmods it) then
 // fails must roll back both content and mode.
 func TestRunRestoresScriptModeOnFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX execute/mode bits are not enforced on Windows")
+	}
 	t.Setenv("KERN_ALLOW_UNISOLATED", "1") // fail-closed gate: opt into unisolated runs on hosts without netns (darwin)
 	root := t.TempDir()
 	script := filepath.Join(root, "run.sh")

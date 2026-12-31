@@ -78,16 +78,18 @@ func TestServeHTTPOverUnixDomainSocket(t *testing.T) {
 	// Security pin: the socket file must be 0600 (owner-only) so no other
 	// local user on a multi-user host can connect to it, and the listener
 	// must not loosen a restricted parent dir (this test's 0700 MkdirTemp).
-	fi, err := os.Stat(sockPath)
-	if err != nil {
-		t.Fatalf("stat socket: %v", err)
-	}
-	if perm := fi.Mode().Perm(); perm != 0o600 {
-		t.Errorf("socket mode = %04o, want 0600", perm)
-	}
-	if pi, err := os.Stat(filepath.Dir(sockPath)); err == nil {
-		if perm := pi.Mode().Perm(); perm != 0o700 {
-			t.Errorf("parent dir mode = %04o, want 0700", perm)
+	if runtime.GOOS != "windows" {
+		fi, err := os.Stat(sockPath)
+		if err != nil {
+			t.Fatalf("stat socket: %v", err)
+		}
+		if perm := fi.Mode().Perm(); perm != 0o600 {
+			t.Errorf("socket mode = %04o, want 0600", perm)
+		}
+		if pi, err := os.Stat(filepath.Dir(sockPath)); err == nil {
+			if perm := pi.Mode().Perm(); perm != 0o700 {
+				t.Errorf("parent dir mode = %04o, want 0700", perm)
+			}
 		}
 	}
 

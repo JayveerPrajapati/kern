@@ -28,6 +28,7 @@ func treeOf(t *testing.T, dir string) []string {
 func TestWireGlobalOnlyTouchesNoRepoFiles(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "main.go"), []byte("package main\nfunc main() {}\n"), 0o644); err != nil {
@@ -58,6 +59,7 @@ func TestWireGlobalOnlyTouchesNoRepoFiles(t *testing.T) {
 func TestWireGlobalOnlyDryRunWritesNothingAnywhere(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	root := t.TempDir()
 	homeBefore, rootBefore := treeOf(t, home), treeOf(t, root)
 
@@ -75,6 +77,7 @@ func TestWireGlobalOnlyDryRunWritesNothingAnywhere(t *testing.T) {
 func TestWireGlobalWithoutGlobalOnlyStillWritesProjectFiles(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	root := t.TempDir()
 	WireWith(root, nil, false, true, WireOptions{})

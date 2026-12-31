@@ -507,6 +507,34 @@ func (ix *Index) Search(query string, k int) []Score {
 		lists = append(lists, dense)
 	}
 	scores := fuseRRF(append(lists, cosine)...)
+	if len(queryTerms) > 0 && len(scores) > 0 {
+		for i := range scores {
+			fLow := strings.ToLower(scores[i].Doc.Chunk.File)
+			tLow := strings.ToLower(scores[i].Doc.Chunk.Text)
+			tMatched := 0
+			for _, qt := range queryTerms {
+				if len(qt) < 3 {
+					continue
+				}
+				if strings.Contains(fLow, qt) {
+					scores[i].Sim += 0.15
+				}
+				if strings.Contains(tLow, qt) {
+					scores[i].Sim += 0.03
+					tMatched++
+				}
+			}
+			if tMatched > 0 && (fLow == "readme.md" || fLow == "agents.md" || fLow == "contributing.md" || fLow == "architecture.md") {
+				scores[i].Sim += 0.25
+			}
+		}
+		sort.Slice(scores, func(i, j int) bool {
+			if scores[i].Sim != scores[j].Sim {
+				return scores[i].Sim > scores[j].Sim
+			}
+			return scores[i].Doc.ID < scores[j].Doc.ID
+		})
+	}
 	if k <= 0 || k > len(scores) {
 		k = len(scores)
 	}

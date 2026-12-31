@@ -270,6 +270,8 @@ func (p *flagParser) parseCoreFlag(name, inline string, hasInline bool, i *int, 
 		p.setBool(&p.f.fast, "--fast", inline, hasInline)
 	case "--cve":
 		p.setBool(&p.f.cve, "--cve", inline, hasInline)
+	case "--no-cve":
+		p.setBool(&p.f.noCVE, "--no-cve", inline, hasInline)
 	case "--license":
 		p.setBool(&p.f.license, "--license", inline, hasInline)
 	case "--secrets":

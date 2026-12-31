@@ -45,10 +45,15 @@ func (s *Server) sessionFor(root string) *project.Session {
 // LRU bound). The per-root build lock goes too; the next platformFor for this
 // root allocates a fresh one.
 func (s *Server) evictSessionState(root string) {
+	root = resolveRoot(root)
 	s.mu.Lock()
 	delete(s.platforms, root)
 	delete(s.platformLocks, root)
 	s.mu.Unlock()
+	s.reviewSnapMu.Lock()
+	delete(s.reviewSnaps, root)
+	s.reviewSnapMu.Unlock()
+	index.TrimParserPool()
 }
 
 // resolveRoot cleans a tool root argument to an absolute path and requires it

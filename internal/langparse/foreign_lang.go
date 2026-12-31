@@ -72,8 +72,14 @@ func stripLine(ln string, spec *langSpec, st *stripState) string {
 	n := len(ln)
 	for i < n {
 		// Line comment: the rest of the line is dropped.
+		// In shell/POSIX scripts, `${#var}` is a parameter-length expansion,
+		// not a comment — treating `#` as a comment drops the closing `}` and
+		// corrupts brace depth for every subsequent function in the file.
 		for _, c := range spec.lineComment {
 			if c != "" && strings.HasPrefix(ln[i:], c) {
+				if c == "#" && i >= 2 && ln[i-2] == '$' && ln[i-1] == '{' {
+					continue
+				}
 				b.WriteString(ln[start:i])
 				return b.String()
 			}

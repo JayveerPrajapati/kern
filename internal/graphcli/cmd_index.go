@@ -934,6 +934,28 @@ func runSearch(rest []string) {
 	if !indexStoreExists(root) && !index.HasIndexableSources(root) {
 		fatal("no kern index at %s — run: kern index %s", root, root)
 	}
+	if !f.semantic && scope == "" && f.etag == "" {
+		if syms, scores, matchedAll, ok := index.SearchSymbolsSQLite(root, query, limit); ok {
+			if f.json {
+				type scoredSymbol struct {
+					index.Symbol
+					Score      int  `json:"score"`
+					MatchedAll bool `json:"matched_all"`
+				}
+				scored := make([]scoredSymbol, len(syms))
+				for i := range syms {
+					scored[i] = scoredSymbol{Symbol: syms[i], Score: scores[i], MatchedAll: matchedAll[i]}
+				}
+				printJSON(map[string]any{
+					"version": version,
+					"query":   query,
+					"results": scored,
+					"total":   len(scored),
+				})
+				return
+			}
+		}
+	}
 	ix, err := loadOrBuild(root)
 	if err != nil {
 		fatal("Search: %v", err)

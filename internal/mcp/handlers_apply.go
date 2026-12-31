@@ -8,12 +8,18 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/JayveerPrajapati/kern/internal/index"
 	"github.com/JayveerPrajapati/kern/internal/intel"
+	"github.com/JayveerPrajapati/kern/internal/lspbridge"
 	mcpapply "github.com/JayveerPrajapati/kern/internal/mcp/apply"
 	"github.com/JayveerPrajapati/kern/internal/whatif"
 )
+
+// editLSPDiagnosticsHook is an optional hook (overridable in tests) returning
+// non-blocking LSP warnings for an edited file.
+var editLSPDiagnosticsHook func(ctx context.Context, root, absPath string) []lspbridge.Diagnostic
 
 func (s *Server) handleApply(ctx context.Context, args map[string]any) (string, error) {
 	return mcpapply.Apply(ctx, mcpapply.Hooks{
@@ -39,7 +45,15 @@ func (s *Server) handleEditSymbol(ctx context.Context, args map[string]any) (str
 	if err != nil {
 		return "", err
 	}
-	sym, err := findEditableSymbol(ix, symName)
+	fileHint := strings.TrimSpace(argString(args, "file"))
+	paramsHint := strings.TrimSpace(argString(args, "params"))
+	lineHint := 0
+	if v, ok := args["line"].(float64); ok {
+		lineHint = int(v)
+	} else if v, ok := args["line"].(int); ok {
+		lineHint = v
+	}
+	sym, err := findEditableSymbolOpts(ix, symName, fileHint, lineHint, paramsHint)
 	if err != nil {
 		return "", err
 	}
@@ -75,10 +89,45 @@ func (s *Server) handleEditSymbol(ctx context.Context, args map[string]any) (str
 	if err != nil {
 		return "", err
 	}
+	var sections []string
 	if preview != "" {
-		return preview + "\n" + out, nil
+		sections = append(sections, preview)
 	}
-	return out, nil
+	sections = append(sections, out)
+	if warns := collectEditLSPWarnings(ctx, ix.Root, absPath); len(warns) > 0 {
+		sections = append(sections, "lsp warnings (non-blocking):\n"+strings.Join(warns, "\n"))
+	}
+	return strings.Join(sections, "\n"), nil
+}
+
+func collectEditLSPWarnings(ctx context.Context, root, absPath string) []string {
+	var diags []lspbridge.Diagnostic
+	if editLSPDiagnosticsHook != nil {
+		diags = editLSPDiagnosticsHook(ctx, root, absPath)
+	} else if os.Getenv("KERN_EDIT_LSP") == "1" {
+		if cmd, _, found := lspbridge.DetectServer(absPath); found && len(cmd) > 0 {
+			lctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			if client, err := lspbridge.StartClient(lctx, root, cmd); err == nil {
+				if pulled, perr := client.PullDiagnostics(lctx, absPath); perr == nil {
+					diags = pulled
+				}
+				_ = client.Close()
+			}
+			cancel()
+		}
+	}
+	if len(diags) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(diags))
+	for _, d := range diags {
+		src := d.Source
+		if src == "" {
+			src = "lsp"
+		}
+		out = append(out, fmt.Sprintf("  %s:%d:%d [%s/%s] %s", filepath.Base(absPath), d.Line, d.Col, src, d.SeverityLabel(), d.Message))
+	}
+	return out
 }
 
 // findEditableSymbol resolves a symbol name to exactly one declaration. A
@@ -87,12 +136,31 @@ func (s *Server) handleEditSymbol(ctx context.Context, args map[string]any) (str
 // silently editing the first declaration in index order (which could mutate an
 // unrelated package).
 func findEditableSymbol(ix *index.Index, name string) (index.Symbol, error) {
+	return findEditableSymbolOpts(ix, name, "", 0, "")
+}
+
+func findEditableSymbolOpts(ix *index.Index, name, fileHint string, lineHint int, paramsHint string) (index.Symbol, error) {
 	if ix == nil {
 		return index.Symbol{}, fmt.Errorf("symbol %q not found in index", name)
+	}
+	matchesHint := func(s index.Symbol) bool {
+		if fileHint != "" && filepath.ToSlash(s.File) != filepath.ToSlash(fileHint) && !strings.HasSuffix(filepath.ToSlash(s.File), "/"+filepath.ToSlash(fileHint)) {
+			return false
+		}
+		if lineHint > 0 && (lineHint < s.Line || lineHint > s.End) {
+			return false
+		}
+		if paramsHint != "" && !strings.Contains(strings.Join(s.Params, ", "), paramsHint) {
+			return false
+		}
+		return true
 	}
 	var fullMatches, nameMatches []index.Symbol
 	seen := map[string]bool{}
 	appendUnique := func(dst *[]index.Symbol, s index.Symbol) {
+		if !matchesHint(s) {
+			return
+		}
 		k := fmt.Sprintf("%s:%d:%d:%s", s.File, s.Line, s.End, s.FullName())
 		if seen[k] {
 			return
@@ -157,10 +225,13 @@ func validateEditedSource(file string, src []byte) error {
 		}
 		return nil
 	}
+	if checked, err := index.ValidateSyntax(file, src); checked {
+		return err
+	}
 	switch ext {
 	case ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".java", ".kt", ".kts",
 		".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".cs", ".swift", ".scala",
-		".dart", ".php", ".rs":
+		".dart", ".php", ".rs", ".py":
 		return checkDelimiterBalance(src, ext == ".rs")
 	}
 	return nil

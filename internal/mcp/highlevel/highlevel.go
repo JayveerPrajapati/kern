@@ -21,6 +21,7 @@ import (
 	"github.com/JayveerPrajapati/kern/internal/domain"
 	"github.com/JayveerPrajapati/kern/internal/govaudit"
 	"github.com/JayveerPrajapati/kern/internal/governance"
+	"github.com/JayveerPrajapati/kern/internal/intel"
 	"github.com/JayveerPrajapati/kern/internal/llm"
 	"github.com/JayveerPrajapati/kern/internal/loop"
 	"github.com/JayveerPrajapati/kern/internal/mcp/mcpargs"
@@ -581,9 +582,19 @@ func Impact(ctx context.Context, h Hooks, args map[string]any) (string, error) {
 	if mcpargs.ArgBool(args, "persist_task") {
 		ts = ts.WithTaskPersistence(true)
 	}
-	t, _, text, err := ts.Impact(change)
+	t, rep, text, err := ts.Impact(change)
 	if err != nil {
 		return "", err
+	}
+	// When mode=concise is explicitly requested, mirror CLI `kern impact`:
+	// return the counts + risk block with the honest TokenFooter so MCP stats
+	// records real baseline savings without changing default full output.
+	if strings.EqualFold(strings.TrimSpace(mcpargs.ArgString(args, "mode")), "concise") {
+		summary := tasklife.RenderImpactSummary(change, rep)
+		if footer := intel.TokenFooter(text, summary); footer != "" {
+			summary += "\n" + footer
+		}
+		return summary + taskLine(t, ""), nil
 	}
 	// renderImpactText already emits the "IMPACT for: <target>" header (the
 	// impact renderer is shared with the CLI and REST surfaces), so prepending

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -63,6 +64,7 @@ func TestHookWriters(t *testing.T) {
 			// All writers are now global: they resolve ~ via os.UserHomeDir;
 			// point HOME at the temp dir so the real home is never touched.
 			t.Setenv("HOME", dir)
+			t.Setenv("USERPROFILE", dir)
 
 			st := tc.write(dir)
 			if !st.Installed {
@@ -75,7 +77,7 @@ func TestHookWriters(t *testing.T) {
 			if err != nil {
 				t.Fatalf("guard script not written: %v", err)
 			}
-			if fi.Mode().Perm()&0o111 == 0 {
+			if runtime.GOOS != "windows" && fi.Mode().Perm()&0o111 == 0 {
 				t.Fatalf("guard script not executable: %v", fi.Mode())
 			}
 
@@ -118,6 +120,7 @@ func TestHookWriters(t *testing.T) {
 func TestGlobalHooksReferenceHomeGuardScript(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	root := t.TempDir() // a different project root — must NOT receive the guard
 
 	agents := []struct {
@@ -145,7 +148,7 @@ func TestGlobalHooksReferenceHomeGuardScript(t *testing.T) {
 			if err != nil {
 				t.Fatalf("guard script not written to HOME: %v", err)
 			}
-			if fi.Mode().Perm()&0o111 == 0 {
+			if runtime.GOOS != "windows" && fi.Mode().Perm()&0o111 == 0 {
 				t.Fatalf("guard script not executable: %v", fi.Mode())
 			}
 			if _, err := os.Stat(filepath.Join(root, ".kern", "hooks", "kern-guard.sh")); err == nil {

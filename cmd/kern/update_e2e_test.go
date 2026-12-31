@@ -200,6 +200,7 @@ func TestUpdateE2E(t *testing.T) {
 			"KERN_API_URL=file://"+filepath.Join(base, "api"),
 			"KERN_INSTALL_SCRIPT_URL="+scriptURL,
 			"KERN_NO_PATH=1",
+			"KERN_ACCEL=0",
 			"XDG_CACHE_HOME="+filepath.Join(home, ".cache"),
 		)
 		return append(env, extra...)
@@ -236,7 +237,12 @@ func TestUpdateE2E(t *testing.T) {
 		if err := os.MkdirAll(prefix, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		copyFile(t, filepath.Join(srcBin, "kern"), filepath.Join(prefix, "kern"))
+		dst := filepath.Join(prefix, "kern")
+		tmp := dst + ".tmp"
+		copyFile(t, filepath.Join(srcBin, "kern"), tmp)
+		if err := os.Rename(tmp, dst); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	// fakeOldBinary writes a deliberately dumb stand-in for a PRE-policy

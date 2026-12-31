@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/JayveerPrajapati/kern/internal/index"
@@ -102,10 +103,24 @@ func (s *Session) Close() {
 	if s.watcher != nil {
 		s.watcher.Stop()
 	}
+	ix := s.ix
 	s.mu.Unlock()
+	if ix != nil {
+		// Release any slim-mode read-only SQLite handle owned by the index.
+		_ = ix.Close()
+	}
 	// B6: drain in-flight background saves so the persisted copy is complete
 	// before the process exits.
 	s.saveWG.Wait()
+}
+
+// dropIndexLocked clears the served index and releases its resources. Caller
+// must hold s.mu.
+func (s *Session) dropIndexLocked() {
+	if s.ix != nil {
+		_ = s.ix.Close()
+	}
+	s.ix = nil
 }
 
 // Index returns the symbol index for the session's root. A cached index is
@@ -129,7 +144,7 @@ func (s *Session) Index() (*index.Index, error) {
 	// Check if external index write updated SQLite or JSON on disk
 	storeMod := latestStoreModTime(s.Root)
 	if !storeMod.IsZero() && storeMod.After(s.lastStoreModTime) && s.ix != nil {
-		s.ix = nil
+		s.dropIndexLocked()
 		s.stale = true
 		s.arch = nil
 		s.communities = nil
@@ -252,6 +267,9 @@ func (s *Session) Index() (*index.Index, error) {
 	s.buildErr = err
 	s.buildResult = ix
 	if err == nil && ix != nil {
+		if s.ix != nil && s.ix != ix {
+			_ = s.ix.Close()
+		}
 		s.ix = ix
 		s.lastStoreModTime = latestStoreModTime(root)
 		s.staleUntil = time.Now().Add(s.freshnessCooldown())
@@ -379,10 +397,26 @@ const staleCooldownNative = 5 * time.Second
 // call ix.Stale() directly and are unaffected.
 var probeStale = func(ix *index.Index) bool { return ix.Stale() }
 
+// staleCooldownOverrideNs allows tests to shorten the freshness cooldown
+// without sleeping 5.5s. Zero means use the normal watcher/polling windows.
+var staleCooldownOverrideNs atomic.Int64
+
+// SetFreshnessCooldownForTest overrides the session freshness cooldown for
+// tests and returns a restore function. Passing d <= 0 clears any override.
+func SetFreshnessCooldownForTest(d time.Duration) func() {
+	prev := staleCooldownOverrideNs.Swap(d.Nanoseconds())
+	return func() {
+		staleCooldownOverrideNs.Store(prev)
+	}
+}
+
 // freshnessCooldown returns the staleness re-check window for this session:
 // relaxed when a file-event watcher is running (events bypass the window via
 // Invalidate), tight otherwise (B5).
 func (s *Session) freshnessCooldown() time.Duration {
+	if ns := staleCooldownOverrideNs.Load(); ns > 0 {
+		return time.Duration(ns)
+	}
 	if s.watcher != nil {
 		return staleCooldownNative
 	}
@@ -469,7 +503,7 @@ func (s *Session) ProbeFresh() bool {
 	if stale {
 		// The probe found the tree changed: invalidate (mirroring
 		// Invalidate) so the next Index() rebuilds.
-		s.ix = nil
+		s.dropIndexLocked()
 		s.staleUntil = time.Time{}
 		s.stale = true
 		s.arch = nil
@@ -491,7 +525,7 @@ func (s *Session) ProbeFresh() bool {
 func (s *Session) Invalidate() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.ix = nil
+	s.dropIndexLocked()
 	s.staleUntil = time.Time{}
 	s.stale = true
 	// Clear derived computation cache so it rebuilds with the fresh index.

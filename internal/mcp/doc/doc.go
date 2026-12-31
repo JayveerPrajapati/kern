@@ -131,7 +131,7 @@ func Search(ctx context.Context, h Hooks, args map[string]any) (string, error) {
 
 	var codeMatches []index.Symbol
 	var codeIx *index.Index
-	if len(results) == 0 || (len(results) > 0 && results[0].Sim <= 1.0) {
+	if len(results) == 0 || (len(results) > 0 && results[0].Sim <= 1.5) {
 		if cix, err := h.LoadIndex(ctx, root); err == nil && cix != nil {
 			codeIx = cix
 			codeMatches = intel.RankedSearch(cix, query, k)

@@ -105,7 +105,7 @@ func TestFromIndexGoldenCounts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read golden %s (run UPDATE_GOLDEN=1 go test ./internal/intel -run TestFromIndexGoldenCounts): %v", golden, err)
 	}
-	if string(want) != got {
+	if strings.ReplaceAll(string(want), "\r\n", "\n") != strings.ReplaceAll(got, "\r\n", "\n") {
 		t.Fatalf("FromIndex counts drifted:\n--- want ---\n%s--- got ---\n%s", want, got)
 	}
 }

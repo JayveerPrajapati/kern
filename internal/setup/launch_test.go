@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +14,7 @@ import (
 func TestLaunchIntegrity(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 
 	if level, _ := LaunchIntegrity(); level != "ok" {
 		t.Fatalf("no configs: level = %q, want ok", level)
@@ -31,17 +33,23 @@ func TestLaunchIntegrity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(claude, []byte(`{"mcpServers":{"kern":{"command":"`+exe+`"}}}`), 0o644); err != nil {
-		t.Fatal(err)
+	writeCfg := func(cmd string) {
+		t.Helper()
+		b, err := json.Marshal(map[string]any{"mcpServers": map[string]any{"kern": map[string]any{"command": cmd}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(claude, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
+	writeCfg(exe)
 	if level, _ := LaunchIntegrity(); level != "ok" {
 		t.Fatalf("absolute existing command: level = %q, want ok", level)
 	}
 
 	missing := filepath.Join(home, "does-not-exist", "kern-mcp")
-	if err := os.WriteFile(claude, []byte(`{"mcpServers":{"kern":{"command":"`+missing+`"}}}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeCfg(missing)
 	if level, _ := LaunchIntegrity(); level != "fail" {
 		t.Fatalf("missing absolute command: level = %q, want fail", level)
 	}
@@ -52,6 +60,7 @@ func TestLaunchIntegrity(t *testing.T) {
 func TestLaunchIntegrityCodexTOML(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	dir := filepath.Join(home, ".codex")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)

@@ -3,12 +3,16 @@ package setup
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
 
 func writeFakeClaude(t *testing.T, home string) string {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("fake claude shim is a POSIX shell script")
+	}
 	binDir := t.TempDir()
 	script := `#!/bin/sh
 cfg="$HOME/.claude.json"
@@ -48,6 +52,7 @@ func fakeClaudeAddCount(t *testing.T, countPath string) int {
 func TestWireClaudeIdempotent(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	countPath := writeFakeClaude(t, home)
 
 	first := wireClaude("kern-mcp")
@@ -88,6 +93,7 @@ func TestWireClaudeIdempotent(t *testing.T) {
 func TestWireClaudeSkipsWhenAlreadyRegistered(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	countPath := writeFakeClaude(t, home)
 
 	// Pre-seed the local claude config with kern registered.
@@ -114,6 +120,7 @@ func TestWireClaudeSkipsWhenAlreadyRegistered(t *testing.T) {
 func TestWireIdempotentWithClaude(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	writeFakeClaude(t, home)
 	root := t.TempDir()
 

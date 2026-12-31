@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -151,7 +152,7 @@ func TestRecallQueriesHitTarget(t *testing.T) {
 		results := ix.Search(q.query, 5)
 		ok := false
 		for _, r := range results {
-			if strings.Contains(r.Doc.Chunk.File, q.file) {
+			if strings.Contains(filepath.ToSlash(r.Doc.Chunk.File), q.file) {
 				ok = true
 				break
 			}

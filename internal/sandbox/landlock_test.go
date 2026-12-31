@@ -3,6 +3,7 @@ package sandbox
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/JayveerPrajapati/kern/internal/sandbox/landlock"
@@ -110,6 +111,9 @@ func TestLandlockAllowPathsWriteTier(t *testing.T) {
 }
 
 func TestLandlockAllowPathsTargetBinaryDir(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Linux Landlock test uses POSIX paths")
+	}
 	// A custom toolchain dir on PATH is granted for its binaries.
 	toolDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(toolDir, "mytool"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {

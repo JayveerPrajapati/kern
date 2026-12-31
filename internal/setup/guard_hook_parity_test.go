@@ -49,13 +49,18 @@ func runGoHook(t *testing.T, bin, stdin string, env []string) (int, string, stri
 // runScriptHook runs the legacy script under the identical environment.
 func runScriptHook(t *testing.T, script, bin, stdin string, env []string) (int, string, string) {
 	t.Helper()
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sh not available on PATH")
+	}
+	home := t.TempDir()
 	cmd := exec.Command("sh", script)
 	cmd.Stdin = strings.NewReader(stdin)
 	cmd.Env = append(os.Environ(), append([]string{
 		"KERN_GUARD_CONFIRM_TIMEOUT=1",
 		"KERN_GUARD_ASSUME_KERN=1",
 		"KERN_DAEMON=0",
-		"HOME=" + t.TempDir(),
+		"HOME=" + home,
+		"USERPROFILE=" + home,
 		"KERN_BIN=" + bin,
 	}, env...)...)
 	var stdout, stderr bytes.Buffer

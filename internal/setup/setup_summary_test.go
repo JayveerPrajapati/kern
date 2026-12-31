@@ -16,7 +16,9 @@ import (
 // and the checked count equals the live table length.
 func TestCheckSummaryFreshDir(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("HOME", t.TempDir())
+	homeDir := t.TempDir()
+	t.Setenv("HOME", homeDir)
+	t.Setenv("USERPROFILE", homeDir)
 	t.Setenv("PATH", t.TempDir()) // no host-installed wrappers leak into the check
 	dir := t.TempDir()
 
@@ -35,7 +37,9 @@ func TestCheckSummaryFreshDir(t *testing.T) {
 // count must equal the registry length (12 entries, copilot repo+global).
 func TestCheckSummaryAfterWire(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("HOME", t.TempDir())
+	homeDir := t.TempDir()
+	t.Setenv("HOME", homeDir)
+	t.Setenv("USERPROFILE", homeDir)
 	t.Setenv("PATH", t.TempDir())
 	dir := t.TempDir()
 
@@ -58,7 +62,9 @@ func TestCheckSummaryAfterWire(t *testing.T) {
 // TestWiredStateNone pins the "none" case on a clean project.
 func TestWiredStateNone(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("HOME", t.TempDir())
+	homeDir := t.TempDir()
+	t.Setenv("HOME", homeDir)
+	t.Setenv("USERPROFILE", homeDir)
 	t.Setenv("PATH", t.TempDir())
 	dir := t.TempDir()
 
@@ -72,7 +78,9 @@ func TestWiredStateNone(t *testing.T) {
 // and excludes user-global surfaces (global opencode config).
 func TestWiredStatePresent(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("HOME", t.TempDir())
+	homeDir := t.TempDir()
+	t.Setenv("HOME", homeDir)
+	t.Setenv("USERPROFILE", homeDir)
 	t.Setenv("PATH", t.TempDir())
 	dir := t.TempDir()
 

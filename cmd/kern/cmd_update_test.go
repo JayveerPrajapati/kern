@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -483,6 +484,9 @@ func sameStrings(a, b []string) bool {
 }
 
 func TestRunUpdateWindowsArgvAndEnv(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("POSIX sh required for writeShim test")
+	}
 	dir := t.TempDir()
 	argvFile := filepath.Join(dir, "argv.txt")
 	envFile := filepath.Join(dir, "env.txt")

@@ -32,7 +32,9 @@ func TestAgentPresenceNote(t *testing.T) {
 
 func TestDetectedSetMatchesDetectAgents(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("HOME", t.TempDir())
+	homeDir := t.TempDir()
+	t.Setenv("HOME", homeDir)
+	t.Setenv("USERPROFILE", homeDir)
 	t.Setenv("PATH", t.TempDir()) // no host-installed binaries leak into the detection
 	dir := t.TempDir()
 

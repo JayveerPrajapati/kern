@@ -435,7 +435,9 @@ func Handler() {
 		t.Fatal(err)
 	}
 	if _, ok := ix.ImportsByFile["web/handler.go"]; !ok {
-		t.Fatal("expected ImportsByFile populated by Build")
+		if _, okWin := ix.ImportsByFile[filepath.FromSlash("web/handler.go")]; !okWin {
+			t.Fatal("expected ImportsByFile populated by Build")
+		}
 	}
 	b := &Boundaries{Rules: []domain.BoundaryRule{{From: "web", To: "db", Action: "forbid"}}}
 	_, skipped := CheckBoundariesPrecise(ix, b, []string{"web/handler.go"}, false)

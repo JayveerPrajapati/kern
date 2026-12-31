@@ -16,6 +16,7 @@ import (
 func TestWireCodexHooksFullMatcher(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
 
 	st := wireCodexHooks(dir)
 	if !st.Installed {
@@ -168,6 +169,7 @@ func TestCheckHookMatcherCompleteness(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()
 			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
 			root := t.TempDir()
 			writeCfg(t, tc.path(home), tc.content)
 
@@ -192,6 +194,7 @@ func TestCheckHookMatcherCompleteness(t *testing.T) {
 func TestCheckHookMatcherCompletenessPreservesForeignHooks(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	root := t.TempDir()
 	path := filepath.Join(home, ".codex", "hooks.json")
 	cfg := map[string]any{
@@ -233,6 +236,7 @@ func TestCheckHookMatcherCompletenessPreservesForeignHooks(t *testing.T) {
 func TestCheckHookMatcherCompletenessAbsentConfigIsSilent(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	root := t.TempDir()
 	if sts := checkHookMatcherCompleteness(root); len(sts) != 0 {
 		t.Fatalf("absent configs must produce no matcher findings: %+v", sts)
@@ -245,6 +249,7 @@ func TestCheckHookMatcherCompletenessAbsentConfigIsSilent(t *testing.T) {
 func TestCheckHookMatcherCompletenessInvalidJSONIsSilent(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	root := t.TempDir()
 	path := filepath.Join(home, ".codex", "hooks.json")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

@@ -38,6 +38,10 @@ func TestAgentRulesUniversalDefault(t *testing.T) {
 			t.Logf("skipping absent generated copy %s", rel)
 			continue
 		}
+		if rel != "AGENTS.md" && strings.Contains(strings.ToLower(string(b)), "# kern usage rules — thin") {
+			t.Logf("skipping local thin-profile generated copy %s", rel)
+			continue
+		}
 		copies[rel] = string(b)
 	}
 

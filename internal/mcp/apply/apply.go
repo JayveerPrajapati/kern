@@ -60,6 +60,9 @@ func Apply(ctx context.Context, h Hooks, args map[string]any) (string, error) {
 			return "", fmt.Errorf("edits[%d].path is required (each edit is {path, content} with the new complete file content)", i)
 		}
 		rel := filepath.Clean(edits[i].Path)
+		if strings.HasPrefix(edits[i].Path, "/") && !filepath.IsAbs(rel) {
+			return "", fmt.Errorf("edits[%d].path %q is outside the project root", i, edits[i].Path)
+		}
 		if filepath.IsAbs(rel) {
 			r2, err := filepath.Rel(absRoot, rel)
 			if err != nil || strings.HasPrefix(r2, "..") {

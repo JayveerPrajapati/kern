@@ -54,22 +54,24 @@ func TestSupportedLanguagesCount(t *testing.T) {
 	}
 
 	readme := readRepoRoot(t, "README.md")
-	banner := regexp.MustCompile(`\*\*(\d+) Indexed Languages\b`).FindStringSubmatch(readme)
+	banner := regexp.MustCompile(`\*\*(\d+) languages:\*\*`).FindStringSubmatch(readme)
 	if len(banner) != 2 {
-		t.Fatalf("README banner lacks an \"N Indexed Languages\" claim to guard")
+		t.Fatalf("README lacks an \"**N languages:**\" claim to guard")
 	}
 	if banner[1] != "18" {
-		t.Fatalf("README banner says %s indexed languages, want 18 (from langparse.SupportedLanguages())", banner[1])
+		t.Fatalf("README says %s languages, want 18 (from langparse.SupportedLanguages())", banner[1])
 	}
 
-	// The language list line: "Go · Python · JavaScript (JSX) · … · YAML".
-	listLine := regexp.MustCompile(`(?m)^Go · Python · .*?· YAML$`).FindString(readme)
-	if listLine == "" {
-		t.Fatalf("README lacks the language list line (Go · Python · … · YAML) to guard")
+	// Verify the README language bullet mentions every canonical language.
+	var listLine string
+	for _, ln := range strings.Split(readme, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(ln), "- **18 languages:**") {
+			listLine = ln
+			break
+		}
 	}
-	count := len(regexp.MustCompile(`·`).FindAllString(listLine, -1)) + 1
-	if count != 18 {
-		t.Fatalf("README language list has %d entries, want 18", count)
+	if listLine == "" {
+		t.Fatalf("README lacks the \"- **18 languages:**\" bullet to guard")
 	}
 	names := map[string]string{ // README display name → canonical id
 		"Go": "go", "Python": "python", "JavaScript": "javascript",
@@ -81,7 +83,7 @@ func TestSupportedLanguagesCount(t *testing.T) {
 	}
 	for display, id := range names {
 		if !strings.Contains(listLine, display) {
-			t.Errorf("README language list missing %q (canonical id %q)", display, id)
+			t.Errorf("README language bullet missing %q (canonical id %q)", display, id)
 		}
 		if !seen[id] {
 			t.Errorf("README language %q → canonical id %q is not in SupportedLanguages()", display, id)
@@ -91,13 +93,13 @@ func TestSupportedLanguagesCount(t *testing.T) {
 	// tree-sitter grammar count: internal/index/treesitter.go's tsLanguageMap.
 	tsSrc := readRepoRoot(t, "internal/index/treesitter.go")
 	grammarCount := len(regexp.MustCompile(`"([a-z]+)":\s*sitter\.NewLanguage`).FindAllStringSubmatch(tsSrc, -1))
-	// 13 of 18 claim.
-	tsClaim := regexp.MustCompile(`13 of the 18 languages use deep tree-sitter grammars`).FindString(readme)
+	// 13 tree-sitter grammars claim.
+	tsClaim := regexp.MustCompile(`13 tree-sitter grammars in the default build`).FindString(readme)
 	if tsClaim == "" {
-		t.Fatalf("README lacks the \"13 of the 18 languages use deep tree-sitter grammars\" claim to guard")
+		t.Fatalf("README lacks the \"13 tree-sitter grammars in the default build\" claim to guard")
 	}
 	// tsLanguageMap keys cover 13 distinct canonical languages: the map has
-	// 15 keys but typescript/tsx are one canonical language and bash is the
+	// 14 keys but typescript/tsx are one canonical language and bash is the
 	// tree-sitter grammar for shell, so canonical coverage = 13.
 	canonical := map[string]bool{}
 	for _, m := range regexp.MustCompile(`"([a-z]+)":\s*sitter\.NewLanguage`).FindAllStringSubmatch(tsSrc, -1) {

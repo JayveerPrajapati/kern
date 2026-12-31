@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -257,17 +258,23 @@ func TestRegisterCommandSamplerMultiKey(t *testing.T) {
 		_, _ = s.handleRegisterHostSampler(ctx, map[string]any{"command": "", "key": "repo-b"})
 	})
 
-	if _, err := s.handleRegisterHostSampler(ctx, map[string]any{"command": "printf 'A:%s' \"$KERN_SYSTEM_PROMPT\"", "key": "repo-a"}); err != nil {
+	cmdA := `printf 'A:%s' "$KERN_SYSTEM_PROMPT"`
+	cmdB := `printf 'B:%s' "$KERN_SYSTEM_PROMPT"`
+	if runtime.GOOS == "windows" {
+		cmdA = `echo A:%KERN_SYSTEM_PROMPT%`
+		cmdB = `echo B:%KERN_SYSTEM_PROMPT%`
+	}
+	if _, err := s.handleRegisterHostSampler(ctx, map[string]any{"command": cmdA, "key": "repo-a"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.handleRegisterHostSampler(ctx, map[string]any{"command": "printf 'B:%s' \"$KERN_SYSTEM_PROMPT\"", "key": "repo-b"}); err != nil {
+	if _, err := s.handleRegisterHostSampler(ctx, map[string]any{"command": cmdB, "key": "repo-b"}); err != nil {
 		t.Fatal(err)
 	}
 	res, err := p.Generate(ctx, "X", "u", llm.Options{})
 	if err != nil {
 		t.Fatalf("Generate(multi): %v", err)
 	}
-	if res != "A:X" {
+	if strings.TrimSpace(res) != "A:X" {
 		t.Errorf("got %q, want A:X (first registered key wins)", res)
 	}
 
@@ -279,7 +286,7 @@ func TestRegisterCommandSamplerMultiKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Generate after unregistering repo-a: %v", err)
 	}
-	if res != "B:X" {
+	if strings.TrimSpace(res) != "B:X" {
 		t.Errorf("got %q, want B:X", res)
 	}
 }
@@ -291,7 +298,11 @@ func TestRegisterCommandSamplerMultiKey(t *testing.T) {
 // server configuration, so it stays ungated (the KERN_HOST_SAMPLER_CMD env
 // value is the operator's own approval).
 func TestServerSelfRegistersCommandSamplerFromEnv(t *testing.T) {
-	t.Setenv("KERN_HOST_SAMPLER_CMD", "cat")
+	catCmd := "cat"
+	if runtime.GOOS == "windows" {
+		catCmd = "findstr .*"
+	}
+	t.Setenv("KERN_HOST_SAMPLER_CMD", catCmd)
 	s := NewServer(strings.NewReader(""), io.Discard)
 	defer s.Close()
 
@@ -303,7 +314,7 @@ func TestServerSelfRegistersCommandSamplerFromEnv(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Generate via env-registered sampler: %v", err)
 	}
-	if out != "env-registered" {
+	if strings.TrimSpace(out) != "env-registered" {
 		t.Errorf("got %q, want the stdin prompt echoed", out)
 	}
 }

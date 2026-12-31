@@ -152,7 +152,7 @@ func runAnalyze(cmd string, rest []string) {
 	}
 	if cmd == "plan" {
 		// Stateless plan path: run analyze then assemble a plan inline.
-		pkt, _, err := p.Analyze(change)
+		pkt, _, err := resolvePlanPacket(p, change)
 		if err != nil {
 			if symbolDegrade("plan", change, root, err) {
 				return
@@ -167,7 +167,11 @@ func runAnalyze(cmd string, rest []string) {
 			return
 		}
 		fmt.Println("PLAN for: " + change)
-		fmt.Print(app.RenderStatelessPlan(change, pkt, root))
+		rendered := app.RenderStatelessPlan(change, pkt, root)
+		fmt.Print(rendered)
+		if !strings.Contains(rendered, "## Context sufficiency") && strings.Contains(rendered, "no existing components affected") {
+			fmt.Print("\n## Context sufficiency\nready-to-execute: false\nfirst slice: use `kern plan <symbol>` or `kern research \"<task>\"` to resolve affected files\n")
+		}
 		return
 	}
 	_, text, err := p.Analyze(change)
@@ -273,6 +277,15 @@ func runImpact(rest []string) {
 	}
 	args = joinVerbPositionals(args)
 	change := args[0]
+	if len(args) >= 2 && args[1] != "" && !whatif.IsChangeVerb(args[0]) {
+		switch whatif.ChangeKind(args[1]) {
+		case whatif.RemoveSymbol, whatif.ChangeDependency, whatif.AddSymbol,
+			whatif.ChangeSignature, whatif.AddDependency, whatif.RemoveDependency,
+			whatif.SplitService, whatif.MoveModule, whatif.ChangeInfra, whatif.RenameSymbol:
+		default:
+			fatal("impact: unknown change kind %q (want remove_symbol, change_dependency, add_symbol, change_signature, add_dependency, remove_dependency, split_service, move_module, change_infra, rename_symbol)", args[1])
+		}
+	}
 	// Index-only fast path: the default graph impact report needs the index
 	// and its code graph, never the twin extractors / memory / firewall /
 	// audit replay that app.New builds (~3 s). --risk and runtime evidence

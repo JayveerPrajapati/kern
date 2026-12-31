@@ -332,7 +332,7 @@ func measureCLI(root, mode, symbol, heavyType string) []cliQuery {
 	// Under a test binary os.Executable() is the suite itself; spawning it
 	// would re-run tests instead of a kern command. CLI rows are for real
 	// binaries only.
-	if strings.HasSuffix(os.Args[0], ".test") {
+	if base := strings.ToLower(filepath.Base(os.Args[0])); strings.HasSuffix(base, ".test") || strings.HasSuffix(base, ".test.exe") {
 		return nil
 	}
 	exe, err := os.Executable()

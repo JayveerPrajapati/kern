@@ -462,6 +462,14 @@ func sandboxEnv(dir string) []string {
 			env = append(env, k+"="+v)
 		}
 	}
+	if os.PathSeparator == '\\' {
+		env = append(env, "USERPROFILE="+dir)
+		for _, k := range []string{"LOCALAPPDATA", "APPDATA", "GOCACHE", "SYSTEMROOT", "COMSPEC"} {
+			if v := os.Getenv(k); v != "" {
+				env = append(env, k+"="+v)
+			}
+		}
+	}
 	return env
 }
 
@@ -609,7 +617,14 @@ func RunScript(r Run) *Result {
 		return res
 	}
 
-	cmd := wrap(exec.CommandContext(ctx, binPath, append(append([]string{}, rt.pre...), src)...))
+	scriptArg := src
+	if os.PathSeparator == '\\' && (rt.bin == "bash" || rt.bin == "sh") {
+		scriptArg = filepath.ToSlash(src)
+		if sysRoot := os.Getenv("SystemRoot"); sysRoot != "" && strings.EqualFold(filepath.Dir(binPath), filepath.Join(sysRoot, "System32")) && len(scriptArg) >= 2 && scriptArg[1] == ':' {
+			scriptArg = "/mnt/" + strings.ToLower(scriptArg[:1]) + scriptArg[2:]
+		}
+	}
+	cmd := wrap(exec.CommandContext(ctx, binPath, append(append([]string{}, rt.pre...), scriptArg)...))
 	cmd.Dir = dir
 	cmd.Stdin = strings.NewReader(r.Stdin)
 	cmd.Env = env

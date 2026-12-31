@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -31,6 +32,9 @@ func hubProject(t *testing.T) string {
 // TestRunGuardedRestoresHighRiskKeep pins the P2 sandbox gate: a successful
 // command that rewrites a HIGH-risk file is rolled back unless forced.
 func TestRunGuardedRestoresHighRiskKeep(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sh not available on PATH")
+	}
 	t.Setenv("KERN_ALLOW_UNISOLATED", "1")
 	root := hubProject(t)
 	hubPath := filepath.Join(root, "hub.go")
@@ -53,6 +57,9 @@ func TestRunGuardedRestoresHighRiskKeep(t *testing.T) {
 // TestRunGuardedForceKeepsHighRiskChange pins the override: force=true keeps
 // a HIGH-risk keep.
 func TestRunGuardedForceKeepsHighRiskChange(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sh not available on PATH")
+	}
 	t.Setenv("KERN_ALLOW_UNISOLATED", "1")
 	root := hubProject(t)
 
@@ -72,6 +79,9 @@ func TestRunGuardedForceKeepsHighRiskChange(t *testing.T) {
 // TestRunGuardedLowRiskKeepUnaffected pins gate transparency: touching a
 // low-risk file keeps working without force.
 func TestRunGuardedLowRiskKeepUnaffected(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sh not available on PATH")
+	}
 	t.Setenv("KERN_ALLOW_UNISOLATED", "1")
 	root := t.TempDir()
 	_ = os.WriteFile(filepath.Join(root, "go.mod"), []byte("module demo\n\ngo 1.22\n"), 0o644)

@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -69,6 +70,9 @@ func cliAssertValidJSON(t *testing.T, out string) map[string]any {
 // command runs with snapshot rollback and reports ok=true plus its output
 // (moved from cmd/kern/json_flags_test.go).
 func TestRunSandboxJSON(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("sandbox CLI test invokes POSIX sh/echo")
+	}
 	t.Setenv("KERN_ALLOW_EXEC", "1")
 	t.Setenv("KERN_ALLOW_UNISOLATED", "1") // fail-closed gate: opt into unisolated runs on hosts without netns (darwin)
 	root := cliJSONFixture(t)
@@ -87,6 +91,9 @@ func TestRunSandboxJSON(t *testing.T) {
 // TestRunSandboxSeparatorSplitsBeforeFlags locks the `--` separator fix: a
 // shell flag after the separator must not be rejected as an unknown kern flag.
 func TestRunSandboxSeparatorSplitsBeforeFlags(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("sandbox CLI test invokes POSIX sh/echo")
+	}
 	t.Setenv("KERN_ALLOW_EXEC", "1")
 	t.Setenv("KERN_ALLOW_UNISOLATED", "1") // fail-closed gate: opt into unisolated runs on hosts without netns (darwin)
 	root := cliJSONFixture(t)

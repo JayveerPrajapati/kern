@@ -2,6 +2,7 @@ package exec
 
 import (
 	"context"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -12,11 +13,17 @@ import (
 // the marker.
 func TestExecStderrMarkerOnSuccess(t *testing.T) {
 	t.Setenv("KERN_EXEC_POSTURE", "ask")
+	if runtime.GOOS == "windows" {
+		t.Setenv("KERN_ALLOW_UNISOLATED", "1")
+	}
 	out, err := Exec(context.Background(), map[string]any{
 		"code": "echo out-ok; echo err-visibility-test >&2",
 		"lang": "bash",
 	})
 	if err != nil {
+		if runtime.GOOS == "windows" && strings.Contains(err.Error(), "/bin/bash") {
+			t.Skipf("POSIX /bin/bash unavailable on Windows: %v", err)
+		}
 		t.Fatalf("exec failed: %v", err)
 	}
 	if !strings.Contains(out, "out-ok") {

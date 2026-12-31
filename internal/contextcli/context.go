@@ -275,7 +275,11 @@ func renderContextConciseSummary(s *intel.ContextSummary, orig string) string {
 	b.WriteString("\n")
 	fmt.Fprintf(&b, "callers: %d\n", s.Callers)
 	fmt.Fprintf(&b, "callees: %d\n", s.Callees)
-	fmt.Fprintf(&b, "blast: %d symbols / %d files\n", s.Blast, s.Files)
+	if s.Blast > 1 {
+		fmt.Fprintf(&b, "blast: %d symbols / %d files (depth=2)\n", s.Blast, s.Files)
+	} else {
+		fmt.Fprintf(&b, "blast: %d symbols / %d files\n", s.Blast, s.Files)
+	}
 	fmt.Fprintf(&b, "risk: %s", s.Risk)
 	return b.String()
 }

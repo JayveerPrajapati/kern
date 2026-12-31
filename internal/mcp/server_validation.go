@@ -324,13 +324,40 @@ func (s *Server) toolCallResponseDecoded(id json.RawMessage, p toolCallParams) a
 		}
 	}
 	tokensOut := tokenize.Count(out)
+	tokensBefore := parseReportedBeforeTokens(out)
 	// Per-tool token ledger: one entry per executed tool call (never for
 	// pre-tool denials — they return before this point). The same final
 	// response text the client sees is what gets counted, so the ledger
 	// answers "which tools return the most tokens to my context".
-	serveoutput.RecordToolCall(p.Name, p.Arguments, tokensOut, s.clientNameFor())
+	serveoutput.RecordToolCallWithBaseline(p.Name, p.Arguments, tokensBefore, tokensOut, s.clientNameFor())
 	mcpserve.AttachTokenMetadata(result, p.Name, p.Arguments, tokensOut)
 	return map[string]any{"jsonrpc": "2.0", "id": id, "result": result}
+}
+
+// parseReportedBeforeTokens extracts the raw/baseline token count from a
+// rendered `tokens: <before> → <after>` line when a tool reports its own
+// savings (e.g. kern_explore, kern_impact). Returns 0 when absent.
+func parseReportedBeforeTokens(out string) int {
+	for _, line := range strings.Split(out, "\n") {
+		rest, ok := strings.CutPrefix(strings.TrimSpace(line), "tokens:")
+		if !ok {
+			continue
+		}
+		rest = strings.TrimSpace(rest)
+		sep := "→"
+		if !strings.Contains(rest, sep) {
+			sep = "->"
+		}
+		beforeStr, _, ok := strings.Cut(rest, sep)
+		if !ok {
+			continue
+		}
+		n, err := strconv.Atoi(strings.TrimSpace(beforeStr))
+		if err == nil && n > 0 {
+			return n
+		}
+	}
+	return 0
 }
 
 // clientNameFor returns the client identity captured at the initialize

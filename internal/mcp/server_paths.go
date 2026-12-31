@@ -3,6 +3,7 @@ package mcp
 import (
 	"fmt"
 	"github.com/JayveerPrajapati/kern/internal/config"
+	"github.com/JayveerPrajapati/kern/internal/mcpgate"
 	"github.com/JayveerPrajapati/kern/internal/verification"
 	"github.com/JayveerPrajapati/kern/internal/version"
 	"os"
@@ -176,28 +177,17 @@ func resolveAbs(p string) string {
 
 // checkRootArg rejects any non-empty path-typed tool argument that resolves
 // outside the server's workspace roots. Called once per tool call before
-// dispatch so confinement cannot be forgotten for a new tool. The key list
-// mirrors isPathKey's fixed keys ("root", "dir", plus the file-path args
-// "file", "output", "disk_path") and every *_file key (base_file,
-// local_file, remote_file, ...) that appears in the call. Bare "target" is
-// deliberately NOT confined: it is a symbol/test-target name, not a path.
-func (s *Server) checkRootArg(args map[string]any) error {
-	keys := []string{"root", "dir", "file", "output", "disk_path"}
-	for k := range args {
-		if strings.HasSuffix(k, "_file") {
-			keys = append(keys, k)
-		}
-	}
-	for _, key := range keys {
-		v := argString(args, key)
-		if v == "" {
-			continue
-		}
+// dispatch so confinement cannot be forgotten for a new tool. It shares the
+// gate's path-key classification (including nested maps/lists, tool-scoped
+// keys, and the verify/exec output mode-selector exemption) so this pre-check
+// and the pre-tool gate cannot drift apart.
+func (s *Server) checkRootArg(toolName string, args map[string]any) error {
+	return mcpgate.WalkPathArgs(toolName, args, func(key, v string) error {
 		if err := s.checkWithinWorkspace(v); err != nil {
 			return fmt.Errorf("%s %q: %w", key, v, err)
 		}
-	}
-	return nil
+		return nil
+	})
 }
 
 // checkWithinWorkspace reports whether p (absolute or relative) resolves

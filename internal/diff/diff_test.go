@@ -356,7 +356,7 @@ func TestPatchAppliesCleanly(t *testing.T) {
 	if _, err := exec.LookPath("patch"); err != nil {
 		// Structural fallback: parse the patch and apply hunks manually.
 		got := applyPatchManually(t, patch, a)
-		if strings.Join(got, "\n") != strings.TrimSuffix(after, "\n") {
+		if strings.TrimSuffix(strings.Join(got, "\n"), "\n") != strings.TrimSuffix(after, "\n") {
 			t.Fatalf("manually applied patch mismatch:\ngot:\n%q\nwant:\n%q\npatch:\n%s", strings.Join(got, "\n"), after, patch)
 		}
 		return

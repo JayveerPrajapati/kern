@@ -40,6 +40,15 @@ func slimEnabled() bool {
 	return os.Getenv("KERN_MCP_SLIM") == "1"
 }
 
+// slimToolSet returns the set of tool names advertised in slim mode.
+func slimToolSet() map[string]bool {
+	keep := make(map[string]bool, len(slimSurface))
+	for _, n := range slimSurface {
+		keep[n] = true
+	}
+	return keep
+}
+
 // slimTools returns the compact catalog: the core surface only, descriptions
 // shortened to their first sentence, schema property descriptions dropped.
 func slimTools(ts []catalog.Tool) []catalog.Tool {
@@ -52,7 +61,7 @@ func slimTools(ts []catalog.Tool) []catalog.Tool {
 		if !keep[t.Name] {
 			continue
 		}
-		t.Description = firstSentence(t.Description, 140)
+		t.Description = firstSentence(t.Description, 90)
 		if t.Name == "kern_meta" {
 			t.Description += " Routes within the advertised kern tool surface."
 		}

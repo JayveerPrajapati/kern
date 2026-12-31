@@ -114,9 +114,6 @@ func Unified(aPath, bPath string, a, b []string) string {
 		normalizeHunkOrder(h)
 		for _, op := range h {
 			bd.WriteByte(op.Kind)
-			if op.Kind == ' ' {
-				bd.WriteByte(' ')
-			}
 			bd.WriteString(op.Text)
 			bd.WriteByte('\n')
 		}

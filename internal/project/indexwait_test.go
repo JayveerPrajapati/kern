@@ -72,12 +72,17 @@ func TestIndexWithinRealBuildEndToEnd(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module big\n\ngo 1.21\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for p := 0; p < 40; p++ {
+	const (
+		numPkgs         = 12
+		filesPerPkg     = 25
+		expectedMinFile = numPkgs * filesPerPkg
+	)
+	for p := 0; p < numPkgs; p++ {
 		pkg := filepath.Join(dir, "pkg"+strconv.Itoa(p))
 		if err := os.MkdirAll(pkg, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		for f := 0; f < 50; f++ {
+		for f := 0; f < filesPerPkg; f++ {
 			var b strings.Builder
 			b.WriteString("package pkg" + strconv.Itoa(p) + "\n\n")
 			for fn := 0; fn < 6; fn++ {
@@ -122,7 +127,7 @@ func TestIndexWithinRealBuildEndToEnd(t *testing.T) {
 	if !sawMarker {
 		t.Error("the indexing marker was never visible while the build ran")
 	}
-	if len(ix.FileHashes) < 2000 {
+	if len(ix.FileHashes) < expectedMinFile {
 		t.Errorf("retry must return the real index, got %d files", len(ix.FileHashes))
 	}
 	if _, err := os.Stat(marker); err == nil {

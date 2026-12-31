@@ -36,6 +36,9 @@ func runVersion(rest []string) {
 			v = h + " (dev)"
 		}
 	}
+	if len(v) >= 2 && v[0] == 'v' && v[1] >= '0' && v[1] <= '9' {
+		v = v[1:]
+	}
 	fmt.Printf("kern %s\n", v)
 }
 

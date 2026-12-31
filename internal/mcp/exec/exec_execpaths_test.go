@@ -96,15 +96,23 @@ func TestValidateRunsDetectedCommand(t *testing.T) {
 	t.Setenv("KERN_ALLOW_EXEC", "1")
 	root := t.TempDir()
 
-	out, err := Validate(context.Background(), map[string]any{"root": root, "command": "true", "timeout": "30"})
+	cmd := "true"
+	if os.PathSeparator == '\\' {
+		cmd = "go version"
+	}
+	out, err := Validate(context.Background(), map[string]any{"root": root, "command": cmd, "timeout": "30"})
 	if err != nil {
 		t.Skipf("validate unavailable in this environment: %v", err)
 	}
-	if !strings.Contains(out, "status: PASS") || !strings.Contains(out, "command: true") {
+	if !strings.Contains(out, "status: PASS") || !strings.Contains(out, "command: "+cmd) {
 		t.Fatalf("validate envelope:\n%s", out)
 	}
 
-	raw, err := Validate(context.Background(), map[string]any{"root": root, "command": "echo raw-out", "raw": true, "timeout": "30"})
+	rawCmd := "echo raw-out"
+	if os.PathSeparator == '\\' {
+		rawCmd = "cmd /c echo raw-out"
+	}
+	raw, err := Validate(context.Background(), map[string]any{"root": root, "command": rawCmd, "raw": true, "timeout": "30"})
 	if err != nil {
 		t.Fatalf("raw validate: %v", err)
 	}
