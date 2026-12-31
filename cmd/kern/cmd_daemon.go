@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime/debug"
+	"strconv"
 	"sync"
 
 	"github.com/JayveerPrajapati/kern/internal/app"
@@ -182,6 +184,17 @@ func daemonServe(root string) int {
 		return 1
 	}
 	os.Setenv("KERN_DAEMON_CHILD", "1")
+	// Keep daemon RAM bounded on low-memory systems across all OSes: tighter GC
+	// pacing prevents 2x heap overshoot, and a configurable soft limit encourages
+	// the runtime to collect and scavenge instead of parking ~450 MB resident.
+	debug.SetGCPercent(50)
+	limitMB := int64(256)
+	if v := os.Getenv("KERN_DAEMON_MEM_LIMIT_MB"); v != "" {
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > 0 {
+			limitMB = n
+		}
+	}
+	debug.SetMemoryLimit(limitMB * 1024 * 1024)
 	// The daemon is the one process allowed to share a hydrated index: it
 	// only answers the read-only whitelist (daemon_proxy.go). The derived
 	// graph follows the index that produced it (internal/app/platform_memo.go).

@@ -7,6 +7,9 @@ import (
 )
 
 func (ix *Index) CallersOfName(name string) []string {
+	if ix.Slim {
+		return dedupeSorted(ix.LookupCallers(name))
+	}
 	if len(ix.symbolsFor(name)) > 0 {
 		return dedupeSorted(ix.Callers[name])
 	}

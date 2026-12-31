@@ -35,6 +35,7 @@ func TestDirFallsBackToHome(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", "")
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir consults USERPROFILE on Windows
 	got := resolveCacheDir()
 	want := filepath.Join(home, ".cache", "kern")
 	if got != want {

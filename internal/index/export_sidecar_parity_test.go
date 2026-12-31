@@ -246,7 +246,10 @@ func TestExportCatalogGoldenCounts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read golden %s (run UPDATE_GOLDEN=1 go test ./internal/index -run TestExportCatalogGoldenCounts): %v", golden, err)
 	}
-	if string(want) != got {
-		t.Fatalf("catalog counts drifted:\n--- want ---\n%s--- got ---\n%s", want, got)
+	// Normalize CRLF: core.autocrlf may check the golden out with Windows
+	// line endings while the freshly formatted value always uses LF.
+	wantNorm := strings.ReplaceAll(string(want), "\r\n", "\n")
+	if wantNorm != got {
+		t.Fatalf("catalog counts drifted:\n--- want ---\n%s--- got ---\n%s", wantNorm, got)
 	}
 }

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
-	"sync"
 
 	"github.com/JayveerPrajapati/kern/internal/calleefilter"
 	"github.com/JayveerPrajapati/kern/internal/langparse"
@@ -190,13 +189,46 @@ func tsLanguageFor(lang, rel string) (string, bool) {
 }
 
 // tsParserPool recycles tree-sitter parsers across files: sitter.NewParser
-// is a C allocation, and allocating one per foreign-language file (plus
-// Close per file) was pure churn on polyglot trees. Parsers are safe to
-// reuse after Parse — the language is re-armed per use via SetLanguage —
-// and pooled parsers are never Close()d: the pool keeps a bounded set
-// alive for the process lifetime instead.
-var tsParserPool = sync.Pool{
-	New: func() any { return sitter.NewParser() },
+// is a C allocation, and allocating one per foreign-language file was churn
+// on polyglot trees. It is a bounded channel (not sync.Pool) so every pooled
+// parser can be explicitly Close()d on trim and overflow: go-tree-sitter
+// parsers own C memory and have no finalizer, so dropping them without Close
+// leaks native heap.
+const tsParserPoolCap = 8
+
+var tsParserPool = make(chan *sitter.Parser, tsParserPoolCap)
+
+func getTSParser() *sitter.Parser {
+	select {
+	case p := <-tsParserPool:
+		return p
+	default:
+		return sitter.NewParser()
+	}
+}
+
+func putTSParser(p *sitter.Parser) {
+	if p == nil {
+		return
+	}
+	select {
+	case tsParserPool <- p:
+	default:
+		p.Close()
+	}
+}
+
+// TrimParserPool closes every idle pooled Tree-sitter parser so C-heap memory
+// can be reclaimed after idle session eviction or large index builds.
+func TrimParserPool() {
+	for {
+		select {
+		case p := <-tsParserPool:
+			p.Close()
+		default:
+			return
+		}
+	}
 }
 
 // tsExtractor uses tree-sitter to extract symbols, calls and inheritance.
@@ -207,8 +239,8 @@ func tsExtract(rel string, src []byte, lang string) ([]Symbol, map[string][]Call
 	}
 	tsLang := tsLanguageMap[tsLangID]
 
-	parser := tsParserPool.Get().(*sitter.Parser)
-	defer tsParserPool.Put(parser)
+	parser := getTSParser()
+	defer putTSParser(parser)
 	if err := parser.SetLanguage(tsLang); err != nil {
 		return nil, nil, nil, nil, err
 	}
@@ -826,4 +858,55 @@ func TreeSitterAvailable(lang string) bool {
 // tsExtract; the stub build returns the not-enabled error.
 func TsExtract(rel string, src []byte, lang string) ([]Symbol, map[string][]CallEdge, map[string][]string, *Pkg, error) {
 	return tsExtract(rel, src, lang)
+}
+
+// ValidateSyntax checks src using tree-sitter for file's language. Returns
+// checked=false when no tree-sitter grammar is registered for file.
+func ValidateSyntax(file string, src []byte) (bool, error) {
+	lang := langparse.DetectLang(file, src)
+	tsLangID, ok := tsLanguageFor(lang, file)
+	if !ok {
+		return false, nil
+	}
+	tsLang := tsLanguageMap[tsLangID]
+	parser := getTSParser()
+	defer putTSParser(parser)
+	if err := parser.SetLanguage(tsLang); err != nil {
+		return false, nil
+	}
+	tree := parser.Parse(src, nil)
+	if tree == nil {
+		return true, fmt.Errorf("tree-sitter parse failed")
+	}
+	defer tree.Close()
+	root := tree.RootNode()
+	if !root.IsError() && !root.HasError() {
+		return true, nil
+	}
+	if line, col, found := findFirstErrorPos(root); found {
+		return true, fmt.Errorf("syntax error at %s:%d:%d", filepath.Base(file), line, col)
+	}
+	return true, fmt.Errorf("syntax error in %s", filepath.Base(file))
+}
+
+func findFirstErrorPos(n *sitter.Node) (int, int, bool) {
+	if n == nil {
+		return 0, 0, false
+	}
+	if n.IsError() || n.IsMissing() {
+		pt := n.StartPosition()
+		return int(pt.Row) + 1, int(pt.Column) + 1, true
+	}
+	count := int(n.NamedChildCount())
+	for i := 0; i < count; i++ {
+		if l, c, ok := findFirstErrorPos(n.NamedChild(uint(i))); ok {
+			return l, c, true
+		}
+	}
+	for i := 0; i < int(n.ChildCount()); i++ {
+		if l, c, ok := findFirstErrorPos(n.Child(uint(i))); ok {
+			return l, c, true
+		}
+	}
+	return 0, 0, false
 }

@@ -73,6 +73,17 @@ func (ix *Index) Save() error {
 				log.Printf("kern index: sqlite fast snapshot write failed for %s (index store is authoritative): %v", clip.ClipReflect(ix.Root, 160), werr)
 			}
 			return nil
+		} else if indexdb.IsCorrupt(serr) {
+			dbPath := SQLitePath(ix.Root)
+			_ = os.Remove(dbPath)
+			_ = os.Remove(dbPath + "-wal")
+			_ = os.Remove(dbPath + "-shm")
+			if rerr := SaveSQLite(ix.Root, ix); rerr == nil {
+				ix.persistAdjacency()
+				_ = writeSQLiteBinSnapshot(ix, ix.Root)
+				return nil
+			}
+			log.Printf("kern index: sqlite persist failed after corrupt recovery for %s, falling back to the JSON cache: %v", clip.ClipReflect(ix.Root, 160), serr)
 		} else {
 			// LOW-8: the root is operator-supplied — clip before reflecting.
 			log.Printf("kern index: sqlite persist failed for %s, falling back to the JSON cache: %v", clip.ClipReflect(ix.Root, 160), serr)
@@ -247,6 +258,9 @@ func Load(root string) (*Index, error) {
 		}
 	}
 	ix, err := loadStore(abs)
+	if err == nil && ix != nil {
+		ix.CompactMemory()
+	}
 	if MemoizeLoad && err == nil {
 		indexmem.Put(abs, []string{SQLitePath(abs), StorePath(abs)}, ix)
 	}

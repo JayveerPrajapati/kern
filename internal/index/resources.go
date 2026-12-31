@@ -103,6 +103,10 @@ type tunables struct {
 	maxFileBytes int64 // largest file the index will read and scan
 }
 
+// parallelMinOverride lets tests lower the pool threshold to exercise the
+// streamed pool path on small fixtures. Zero uses the adaptive calculation.
+var parallelMinOverride int
+
 // resolveTunables derives adaptive defaults from the machine profile and
 // overlays explicit caller options. A non-zero explicit option always wins;
 // zero fields fall back to the machine-derived value. Pure and
@@ -132,6 +136,9 @@ func resolveTunables(cfg *buildConfig, p resourceProfile) tunables {
 	// A bigger pool has more setup + ordered-merge overhead to amortize, so
 	// the serial threshold scales with it: 256 at ≤4 workers, 4096 at 64+.
 	parallelMin := clamp(workers*64, parallelMinFloor, parallelMinCap)
+	if parallelMinOverride > 0 {
+		parallelMin = parallelMinOverride
+	}
 
 	// Memory-scaled file limit: total RAM / 1024 (a file 1/1024th of RAM is
 	// a safe read), floored at the historical 10 MiB so small or

@@ -72,6 +72,9 @@ type Index struct {
 	// absent in indexes written by older kern (guard then no-ops the
 	// import-level check per file, fail-open).
 	ImportsByFile map[string][]ImportEdge `json:"imports_by_file,omitempty"`
+	// Slim marks an Index whose redundant reverse maps (Callers, AliasCallers,
+	// InheritedBy) were released to save RAM and are queried from SQLite on demand.
+	Slim bool `json:"-"`
 	// ExportsByFile maps a JS/TS source file to its explicit exports and
 	// reexports, so imports of those names bind to the declaring symbol.
 	ExportsByFile  map[string][]ExportEdge `json:"exports_by_file,omitempty"`
@@ -155,6 +158,10 @@ type Index struct {
 	// after retention — only the pointer swaps.
 	staleMu       *sync.Mutex
 	staleSnapshot *FreshnessSnapshot
+	// slimConn lazily caches the read-only SQLite handle used by LookupCallers
+	// / LookupInheritedBy in slim mode. Unexported: never serialized. Closed
+	// by Index.Close / project.Session.Close.
+	slimConn *slimConn
 	// reusedResults counts per-file results reused from a prior index in the
 	// build that produced this one (0 for full builds). Exposed via
 	// ReusedResults for diagnostics.

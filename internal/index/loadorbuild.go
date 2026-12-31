@@ -16,7 +16,7 @@ import (
 // the announcement and drown the test output. The real CLI binary is named
 // "kern" (never ".test"), so the user-facing announcement still fires for
 // `kern search` on an unindexed repo.
-var announceBuild = !strings.HasSuffix(filepath.Base(os.Args[0]), ".test")
+var announceBuild = !strings.HasSuffix(strings.TrimSuffix(strings.ToLower(filepath.Base(os.Args[0])), ".exe"), ".test")
 
 // buildAnnounceOverride force-enables the announcement regardless of the
 // binary name; only tests set it (to pin the announcement's wording from

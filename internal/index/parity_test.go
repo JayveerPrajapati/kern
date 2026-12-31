@@ -102,34 +102,11 @@ var tsOnlySymbolClasses = map[string]map[string]bool{
 // tsOnlySymbols) before it may exist.
 var regexOnlySymbols = map[string]map[string]string{}
 
-// regexExtraEdges documents regex-only call edges: the declared name on a
-// declaration line matches callRe and, being class-qualified, escapes the
-// self-call filter (full == owner). MEDIUM, deliberately not filtered out —
-// same-line bodies legitimately carry calls (function foo() { return bar() }).
-// These are the ONLY regex-only edges the superset contract tolerates; any
-// other regex-only edge fails the gate.
-var regexExtraEdges = map[string]map[string]map[string]bool{
-	"java": {
-		"Fixtures.helper": {"helper": true},
-		"Fixtures.main":   {"main": true},
-		"Greeter.Greeter": {"Greeter": true},
-		"Greeter.greet":   {"greet": true},
-		"Greeter.loud":    {"loud": true},
-	},
-	"python": {
-		"Greeter.__init__":    {"__init__": true},
-		"Greeter.greet":       {"greet": true},
-		"Greeter.loud":        {"loud": true},
-		"Child.greet":         {"greet": true},
-		"Overloaded.__init__": {"__init__": true},
-	},
-	"typescript": {
-		"Greeter.constructor": {"constructor": true},
-		"Greeter.greet":       {"greet": true},
-		"Greeter.loud":        {"loud": true},
-		"LoudGreeter.shout":   {"shout": true},
-	},
-}
+// regexExtraEdges documents regex-only call edges tolerated by the superset
+// contract. Empty: the regex extractor filters declaration-line self-calls,
+// which were the only previous artifacts.
+// Any regex-only edge now fails the gate until reviewed and listed here.
+var regexExtraEdges = map[string]map[string]map[string]bool{}
 
 // tsOnlyEdges documents call edges tree-sitter emits that the regex path
 // legitimately never produces, mirroring regexExtraEdges (owner -> target).

@@ -38,6 +38,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -194,19 +195,41 @@ func Serve(root, version string, handle Handler) error {
 	idle := IdleTimeout()
 	activity := make(chan struct{}, 1)
 	go func() {
-		t := time.NewTimer(idle)
-		defer t.Stop()
+		idleTimer := time.NewTimer(idle)
+		defer idleTimer.Stop()
+		// After 30s without a request, release unused heap pages back to the OS
+		// so the daemon does not hold peak hydration RSS during quiet periods.
+		trimDelay := 30 * time.Second
+		if idle < trimDelay {
+			trimDelay = idle
+		}
+		trimTimer := time.NewTimer(trimDelay)
+		defer trimTimer.Stop()
+		trimmed := false
 		for {
 			select {
 			case <-activity:
-				if !t.Stop() {
+				if !idleTimer.Stop() {
 					select {
-					case <-t.C:
+					case <-idleTimer.C:
 					default:
 					}
 				}
-				t.Reset(idle)
-			case <-t.C:
+				idleTimer.Reset(idle)
+				if !trimTimer.Stop() {
+					select {
+					case <-trimTimer.C:
+					default:
+					}
+				}
+				trimTimer.Reset(trimDelay)
+				trimmed = false
+			case <-trimTimer.C:
+				if !trimmed {
+					debug.FreeOSMemory()
+					trimmed = true
+				}
+			case <-idleTimer.C:
 				_ = ln.Close() // unblocks Accept; Serve returns nil
 				return
 			}

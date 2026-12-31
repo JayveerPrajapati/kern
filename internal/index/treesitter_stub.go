@@ -26,6 +26,14 @@ func TreeSitterAvailable(lang string) bool {
 	return false
 }
 
+// ValidateSyntax is a no-op stub when tree-sitter is not compiled in.
+func ValidateSyntax(file string, src []byte) (bool, error) {
+	return false, nil
+}
+
+// TrimParserPool is a no-op stub when tree-sitter is not compiled in.
+func TrimParserPool() {}
+
 // TsExtract exposes the tree-sitter extractor to sibling packages (langparse
 // injects it into ExtractForeign) and to external tests. Same behavior as
 // tsExtract; the stub build returns the not-enabled error.
