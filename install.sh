@@ -468,6 +468,20 @@ post_install_verify() {
       ;;
   esac
   probe_with_retry "$os"
+  if [ -f "$PREFIX/kern-accel${exe}" ]; then
+    accel_ver="$("$PREFIX/kern-accel${exe}" --version 2>/dev/null | head -1)"
+    if [ -n "$accel_ver" ]; then
+      step "Verified sidecar: ${accel_ver}"
+    else
+      warn "kern-accel present at $PREFIX/kern-accel${exe} but --version returned empty output"
+    fi
+  elif [ "${KERN_ACCEL:-1}" = "0" ] || [ "${KERN_ACCEL_DISABLE:-0}" = "1" ]; then
+    warn "kern-accel${exe} not found in $PREFIX (KERN_ACCEL=0 bypass)"
+  elif [ "$mode" != "go-install" ]; then
+    die "kern-accel${exe} not found in $PREFIX — required sidecar missing (set KERN_ACCEL=0 to bypass)"
+  else
+    warn "kern-accel${exe} not installed by go-install fallback (build rust/kern-accel with cargo or use a release archive)"
+  fi
   if [ "${KERN_NO_PATH:-0}" != "1" ]; then
     ensure_path "$PREFIX"
   else
@@ -746,15 +760,24 @@ install_release() {
   fi
   step "Extracted kern, kern-mcp"
 
-  cp "$src/kern${exe}" "$PREFIX/kern${exe}" || die "copying kern to $PREFIX failed"
-  cp "$src/kern-mcp${exe}" "$PREFIX/kern-mcp${exe}" || die "copying kern-mcp to $PREFIX failed"
-  chmod +x "$PREFIX/kern${exe}" "$PREFIX/kern-mcp${exe}"
+  # Copy to a sibling temp file and mv -f so replacing a running binary during
+  # `kern update` does not fail with ETXTBSY ("Text file busy") on Linux.
+  install_bin() {
+    _ib_src="$1"; _ib_dst="$2"; _ib_name="$3"
+    _ib_tmp="${_ib_dst}.new.$$"
+    cp "$_ib_src" "$_ib_tmp" || { rm -f "$_ib_tmp"; die "copying $_ib_name to $PREFIX failed"; }
+    chmod +x "$_ib_tmp" || { rm -f "$_ib_tmp"; die "chmod $_ib_name failed"; }
+    mv -f "$_ib_tmp" "$_ib_dst" || { rm -f "$_ib_tmp"; die "installing $_ib_name to $PREFIX failed"; }
+  }
+  install_bin "$src/kern${exe}" "$PREFIX/kern${exe}" "kern"
+  install_bin "$src/kern-mcp${exe}" "$PREFIX/kern-mcp${exe}" "kern-mcp"
   if [ -f "$src/kern-accel${exe}" ]; then
-    cp "$src/kern-accel${exe}" "$PREFIX/kern-accel${exe}" || die "copying kern-accel to $PREFIX failed"
-    chmod +x "$PREFIX/kern-accel${exe}"
+    install_bin "$src/kern-accel${exe}" "$PREFIX/kern-accel${exe}" "kern-accel"
     step "Installed kern, kern-mcp, kern-accel to $PREFIX"
+  elif [ "${KERN_ACCEL:-1}" = "0" ] || [ "${KERN_ACCEL_DISABLE:-0}" = "1" ]; then
+    warn "kern-accel${exe} not in archive (KERN_ACCEL=0)"
   else
-    step "Installed kern kern-mcp to $PREFIX"
+    die "kern-accel${exe} missing from ${file} — set KERN_ACCEL=0 to install without the required sidecar"
   fi
 
   post_install_verify "$os"
@@ -1137,7 +1160,10 @@ if [ "$cur" = "$tgt" ]; then
 step "already at ${target} — nothing to do"
 return 0
 fi
-echo "kern upgrade: ${current} -> ${target}"
+echo
+box_top "kern upgrade"
+box_line "transition: ${current} -> ${target}"
+box_bottom
 install_release upgrade
 }
 

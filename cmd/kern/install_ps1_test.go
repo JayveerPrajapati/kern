@@ -124,7 +124,7 @@ func TestInstallPS1UninstallRemovesMachineSecrets(t *testing.T) {
 	}
 	// The wiring pass must run BEFORE the binary deletion loop (dead hooks
 	// would block every agent session).
-	if strings.Index(body, "setup --remove --data") > strings.Index(body, `foreach ($b in @("kern.exe", "kern-mcp.exe"))`) {
+	if strings.Index(body, "setup --remove --data") > strings.Index(body, `foreach ($b in @("kern.exe", "kern-mcp.exe", "kern-accel.exe"))`) {
 		t.Error("Uninstall-Kern must remove wiring/user data before deleting the binaries")
 	}
 }
@@ -147,7 +147,7 @@ func TestInstallPS1NoRemovedKernServer(t *testing.T) {
 	if strings.Contains(goInstall, `-and (Test-Path (Join-Path $goBin "kern-mcp.exe"))`) {
 		t.Error("the old all-three existence gate must be gone")
 	}
-	for _, want := range []string{`@("kern.exe", "kern-mcp.exe")`, `Test-Path (Join-Path $Prefix "kern.exe")`} {
+	for _, want := range []string{`@("kern.exe", "kern-mcp.exe", "kern-accel.exe")`, `Test-Path (Join-Path $Prefix "kern.exe")`} {
 		if !strings.Contains(goInstall, want) {
 			t.Errorf("Install-Go must copy each binary independently, missing %q", want)
 		}

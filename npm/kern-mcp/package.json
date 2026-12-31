@@ -1,6 +1,6 @@
 {
   "name": "@jayveer-prajapati/kern-mcp",
-  "version": "0.9.15",
+  "version": "0.10.0",
   "description": "NPX launcher for kern-mcp - local-first code context, call-graph, impact, and verification MCP server.",
   "bin": {
     "kern-mcp": "launcher.js"

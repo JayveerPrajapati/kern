@@ -39,6 +39,7 @@ class Kern < Formula
   version "__KERN_VERSION__"
   sha256 "__KERN_SHA256__"
   license "MIT"
+  head "https://github.com/JayveerPrajapati/kern.git", branch: "main"
 
   depends_on "go" => :build
   depends_on "rust" => :build
@@ -48,6 +49,9 @@ class Kern < Formula
     # `go 1.27.0` directive; Homebrew's go shim honors HOMEBREW_GO_VERSION.
     # Keep the pin (rather than dropping it) so brew installs are deterministic.
     ENV["HOMEBREW_GO_VERSION"] = "1.27.5"
+    ENV["CGO_ENABLED"] = "0"
+    ENV["GOTOOLCHAIN"] = "auto"
+    ENV["CARGO_HOME"] = buildpath/".cargo"
     system "go", "build", "-buildvcs=false", "-tags", "sqlite,notreesitter", "-ldflags", "-X main.version=#{version} -X github.com/JayveerPrajapati/kern/internal/version.Version=#{version}", "-o", "kern", "./cmd/kern"
     system "go", "build", "-buildvcs=false", "-tags", "sqlite,notreesitter", "-ldflags", "-X main.version=#{version} -X github.com/JayveerPrajapati/kern/internal/version.Version=#{version}", "-o", "kern-mcp", "./cmd/kern-mcp"
     system "cargo", "build", "--release", "--locked", "--manifest-path", "rust/kern-accel/Cargo.toml"
@@ -65,10 +69,10 @@ class Kern < Formula
   end
 
   test do
-    assert_match /kern v?\d+\./, shell_output("#{bin}/kern version")
+    assert_match(/kern v?\d+\./, shell_output("#{bin}/kern version"))
     assert_predicate bin/"kern-mcp", :exist?
     assert_predicate bin/"kern-accel", :exist?
-    assert_match /kern-accel v?\d+\./, shell_output("#{bin}/kern-accel --version")
+    assert_match(/kern-accel v?\d+\./, shell_output("#{bin}/kern-accel --version"))
   end
 
   def caveats
