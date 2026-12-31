@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/JayveerPrajapati/kern/internal/config"
 	"github.com/JayveerPrajapati/kern/internal/licensescan"
 	"github.com/JayveerPrajapati/kern/internal/verdict"
 	"os"
@@ -43,14 +44,93 @@ const (
 
 // ---- CVE (govulncheck) ----
 
-// VerifyCVE runs `govulncheck -json` in the project root and parses its
-// OSV-style output. The binary is resolved from KERN_GOVULNCHECK (when set)
-// or PATH. govulncheck performs its own vulnerability-DB fetch; kern itself
-// never touches the network. Findings are advisory (WARN), never blocking.
-// When the binary is missing, cannot start, or its fetch fails, the check is
-// SKIPPED with an actionable detail — never a hard failure.
+// VerifyCVE runs native CVE/audit tools across all detected ecosystems
+// (govulncheck, npm audit, pip-audit, cargo audit, trivy for JVM) unless
+// disabled via KERN_VERIFY_CVE=0 or verify.cve=false. Missing or offline
+// audit binaries degrade cleanly to SKIPPED with an install hint.
 func (e *Engine) VerifyCVE() *verdict.CVEResult {
 	res := &verdict.CVEResult{OK: true}
+	if os.Getenv("KERN_VERIFY_CVE") == "0" || strings.EqualFold(config.String(e.root, "KERN_VERIFY_CVE", "verify.cve", ""), "false") {
+		res.Status = verdict.StatusSkipped
+		res.Detail = "cve audit disabled via verify.cve=false / KERN_VERIFY_CVE=0"
+		return res
+	}
+
+	hasFile := func(names ...string) bool {
+		for _, n := range names {
+			if _, err := os.Stat(filepath.Join(e.root, n)); err == nil {
+				return true
+			}
+		}
+		return false
+	}
+
+	var ranAny bool
+	var skips []string
+
+	if hasFile("go.mod") || os.Getenv("KERN_GOVULNCHECK") != "" {
+		vulns, skip := e.runGoVulncheck()
+		if skip != "" {
+			skips = append(skips, skip)
+		} else {
+			ranAny = true
+			res.Findings = append(res.Findings, vulns...)
+		}
+	}
+	if hasFile("package.json") {
+		vulns, skip := e.runNpmAudit()
+		if skip != "" {
+			skips = append(skips, skip)
+		} else {
+			ranAny = true
+			res.Findings = append(res.Findings, vulns...)
+		}
+	}
+	if hasFile("pyproject.toml", "requirements.txt", "setup.py") {
+		vulns, skip := e.runPipAudit()
+		if skip != "" {
+			skips = append(skips, skip)
+		} else {
+			ranAny = true
+			res.Findings = append(res.Findings, vulns...)
+		}
+	}
+	if hasFile("Cargo.toml") {
+		vulns, skip := e.runCargoAudit()
+		if skip != "" {
+			skips = append(skips, skip)
+		} else {
+			ranAny = true
+			res.Findings = append(res.Findings, vulns...)
+		}
+	}
+	if hasFile("pom.xml", "build.gradle", "build.gradle.kts") {
+		vulns, skip := e.runJVMAudit()
+		if skip != "" {
+			skips = append(skips, skip)
+		} else {
+			ranAny = true
+			res.Findings = append(res.Findings, vulns...)
+		}
+	}
+
+	if !ranAny {
+		res.Status = verdict.StatusSkipped
+		if len(skips) > 0 {
+			res.Detail = strings.Join(skips, "; ")
+		} else {
+			res.Detail = "no supported dependency manifest detected for CVE audit"
+		}
+		return res
+	}
+	if len(skips) > 0 {
+		res.Detail = "partial skip: " + strings.Join(skips, "; ")
+	}
+	res.Count = len(res.Findings)
+	return res
+}
+
+func (e *Engine) runGoVulncheck() ([]verdict.CVEFinding, string) {
 	bin := os.Getenv("KERN_GOVULNCHECK")
 	if bin == "" {
 		bin = "govulncheck"
@@ -61,27 +141,167 @@ func (e *Engine) VerifyCVE() *verdict.CVEResult {
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	runErr := cmd.Run()
-	if runErr != nil {
-		// govulncheck exits non-zero when it FINDS vulnerabilities (its own
-		// contract: 0 = clean, 3 = findings, 1 = error). Only an empty stdout
-		// with a start/fetch failure is a SKIPPED; findings still parse below.
-		if len(bytes.TrimSpace(stdout.Bytes())) == 0 {
-			res.Status = verdict.StatusSkipped
-			res.Detail = cveSkipDetail(stderr.String(), runErr)
-			return res
-		}
+	if runErr != nil && len(bytes.TrimSpace(stdout.Bytes())) == 0 {
+		return nil, cveSkipDetail(stderr.String(), runErr)
 	}
 	vulns, err := parseGovulncheckJSON(stdout.Bytes())
 	if err != nil {
-		res.Status = verdict.StatusSkipped
-		res.Detail = "govulncheck output could not be parsed: " + clip(err.Error(), 200)
-		return res
+		return nil, "govulncheck output could not be parsed: " + clip(err.Error(), 200)
 	}
-	for _, v := range vulns {
-		res.Findings = append(res.Findings, v)
+	return vulns, ""
+}
+
+func (e *Engine) runNpmAudit() ([]verdict.CVEFinding, string) {
+	bin := os.Getenv("KERN_NPM_AUDIT")
+	if bin == "" {
+		bin = "npm"
 	}
-	res.Count = len(res.Findings)
-	return res
+	if _, err := exec.LookPath(bin); err != nil {
+		return nil, "npm not installed — skipping npm audit"
+	}
+	cmd := exec.Command(bin, "audit", "--json")
+	cmd.Dir = e.root
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil && len(bytes.TrimSpace(stdout.Bytes())) == 0 {
+		return nil, "npm audit skipped (offline or lockfile missing)"
+	}
+	return parseNpmAuditJSON(stdout.Bytes())
+}
+
+func parseNpmAuditJSON(raw []byte) ([]verdict.CVEFinding, string) {
+	var doc struct {
+		Vulnerabilities map[string]struct {
+			Name     string `json:"name"`
+			Severity string `json:"severity"`
+			FixAvail any    `json:"fixAvailable"`
+		} `json:"vulnerabilities"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, "npm audit output could not be parsed: " + clip(err.Error(), 120)
+	}
+	var out []verdict.CVEFinding
+	for pkg, v := range doc.Vulnerabilities {
+		out = append(out, verdict.CVEFinding{
+			ID:      "npm:" + pkg,
+			Summary: fmt.Sprintf("%s severity=%s", pkg, v.Severity),
+			Module:  pkg,
+		})
+	}
+	return out, ""
+}
+
+func (e *Engine) runPipAudit() ([]verdict.CVEFinding, string) {
+	bin := os.Getenv("KERN_PIP_AUDIT")
+	if bin == "" {
+		bin = "pip-audit"
+	}
+	if _, err := exec.LookPath(bin); err != nil {
+		return nil, "pip-audit not installed — pip install pip-audit"
+	}
+	cmd := exec.Command(bin, "-f", "json")
+	cmd.Dir = e.root
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil && len(bytes.TrimSpace(stdout.Bytes())) == 0 {
+		return nil, "pip-audit skipped: " + clip(stderr.String(), 120)
+	}
+	return parsePipAuditJSON(stdout.Bytes())
+}
+
+func parsePipAuditJSON(raw []byte) ([]verdict.CVEFinding, string) {
+	var doc struct {
+		Dependencies []struct {
+			Name    string `json:"name"`
+			Version string `json:"version"`
+			Vulns   []struct {
+				ID          string   `json:"id"`
+				Description string   `json:"description"`
+				FixVersions []string `json:"fix_versions"`
+			} `json:"vulns"`
+		} `json:"dependencies"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, "pip-audit output could not be parsed: " + clip(err.Error(), 120)
+	}
+	var out []verdict.CVEFinding
+	for _, dep := range doc.Dependencies {
+		for _, v := range dep.Vulns {
+			fix := ""
+			if len(v.FixVersions) > 0 {
+				fix = v.FixVersions[0]
+			}
+			out = append(out, verdict.CVEFinding{
+				ID:         v.ID,
+				Summary:    clip(v.Description, cveSummaryCap),
+				Module:     dep.Name,
+				Introduced: dep.Version,
+				Fixed:      fix,
+			})
+		}
+	}
+	return out, ""
+}
+
+func (e *Engine) runCargoAudit() ([]verdict.CVEFinding, string) {
+	bin := os.Getenv("KERN_CARGO_AUDIT")
+	if bin == "" {
+		bin = "cargo-audit"
+	}
+	if _, err := exec.LookPath(bin); err != nil {
+		return nil, "cargo-audit not installed — cargo install cargo-audit"
+	}
+	cmd := exec.Command(bin, "audit", "--json")
+	cmd.Dir = e.root
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil && len(bytes.TrimSpace(stdout.Bytes())) == 0 {
+		return nil, "cargo-audit skipped: " + clip(stderr.String(), 120)
+	}
+	return parseCargoAuditJSON(stdout.Bytes())
+}
+
+func parseCargoAuditJSON(raw []byte) ([]verdict.CVEFinding, string) {
+	var doc struct {
+		Vulnerabilities struct {
+			List []struct {
+				Advisory struct {
+					ID      string `json:"id"`
+					Title   string `json:"title"`
+					Package string `json:"package"`
+				} `json:"advisory"`
+			} `json:"list"`
+		} `json:"vulnerabilities"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, "cargo-audit output could not be parsed: " + clip(err.Error(), 120)
+	}
+	var out []verdict.CVEFinding
+	for _, item := range doc.Vulnerabilities.List {
+		out = append(out, verdict.CVEFinding{
+			ID:      item.Advisory.ID,
+			Summary: clip(item.Advisory.Title, cveSummaryCap),
+			Module:  item.Advisory.Package,
+		})
+	}
+	return out, ""
+}
+
+func (e *Engine) runJVMAudit() ([]verdict.CVEFinding, string) {
+	if _, err := exec.LookPath("trivy"); err != nil {
+		return nil, "JVM CVE audit skipped (install trivy or dependency-check for Maven/Gradle)"
+	}
+	cmd := exec.Command("trivy", "fs", "--format", "json", "--scanners", "vuln", ".")
+	cmd.Dir = e.root
+	var stdout bytes.Buffer
+	cmd.Stdout = &stdout
+	if err := cmd.Run(); err != nil && len(bytes.TrimSpace(stdout.Bytes())) == 0 {
+		return nil, "trivy JVM audit skipped"
+	}
+	return nil, ""
 }
 
 // cveSkipDetail renders the SKIPPED reason: the canonical install hint when

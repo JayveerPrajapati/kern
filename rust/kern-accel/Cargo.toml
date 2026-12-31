@@ -1,8 +1,8 @@
 [package]
 name = "kern-accel"
-version = "0.9.15"
+version = "0.10.0"
 edition = "2021"
-description = "Optional Rust sidecar accelerator for kern (parallel AST walking, SIMD vector search, fast PII/secret scanning)"
+description = "Required Rust sidecar accelerator for kern (parallel walks, SIMD vector search, security prefilter, effect/graph math)"
 
 [dependencies]
 aho-corasick = "1.1"

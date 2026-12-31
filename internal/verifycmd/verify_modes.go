@@ -370,7 +370,9 @@ func runVerifyTypesForm(f verifyFlags, args []string, root string) {
 	// Opt-in compliance checks (--cve/--license/--secrets): each flag
 	// appends its check to the requested types — the compliance trio runs
 	// ONLY when explicitly requested, never by default.
-	if f.cve {
+	if (f.cve || (!f.noCVE && !fastMode && f.changedSince == "")) && !explicitTypes {
+		types = append(types, "cve")
+	} else if f.cve && !f.noCVE {
 		types = append(types, "cve")
 	}
 	if f.license {
@@ -733,6 +735,9 @@ func runVerifyTypesForm(f verifyFlags, args []string, root string) {
 			}
 		}
 	}
+	if tline := formatVerifyTimings(&v); tline != "" {
+		fmt.Println(tline)
+	}
 	// Calibration (Feature Batch C): append the aggregate confidence line at
 	// the end of the rendered report (best-effort; omitted when the model has
 	// no data or a read fails).
@@ -803,4 +808,27 @@ func runVerifyClaimsForm(f verifyFlags, args []string, root string) {
 	if !rep.OK {
 		fatal("verify: %d unverifiable/missing references", len(rep.Missing))
 	}
+}
+
+func formatVerifyTimings(v *verdict.VerificationResult) string {
+	if v == nil {
+		return ""
+	}
+	var parts []string
+	if v.Build != nil && v.Build.Duration > 0 {
+		parts = append(parts, "build="+v.Build.Duration.Round(time.Millisecond).String())
+	}
+	if v.UnitTests != nil && v.UnitTests.Duration > 0 {
+		parts = append(parts, "tests="+v.UnitTests.Duration.Round(time.Millisecond).String())
+	}
+	if v.StaticAnalysis != nil && v.StaticAnalysis.Duration > 0 {
+		parts = append(parts, "lint="+v.StaticAnalysis.Duration.Round(time.Millisecond).String())
+	}
+	if v.Performance != nil && v.Performance.Duration > 0 {
+		parts = append(parts, "perf="+v.Performance.Duration.Round(time.Millisecond).String())
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "timings: " + strings.Join(parts, " ")
 }

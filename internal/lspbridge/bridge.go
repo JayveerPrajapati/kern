@@ -12,12 +12,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -238,20 +235,69 @@ type QueryResult struct {
 	Error          string       `json:"error,omitempty"`
 }
 
+// Diagnostic is a normalized LSP diagnostic for a source file.
+type Diagnostic struct {
+	File     string `json:"file"`
+	Line     int    `json:"line"`     // 1-indexed
+	Col      int    `json:"col"`      // 1-indexed
+	Severity int    `json:"severity"` // 1=Error, 2=Warning, 3=Info, 4=Hint
+	Code     string `json:"code,omitempty"`
+	Source   string `json:"source,omitempty"`
+	Message  string `json:"message"`
+}
+
+// SeverityLabel returns a human-readable severity name.
+func (d Diagnostic) SeverityLabel() string {
+	switch d.Severity {
+	case 1:
+		return "error"
+	case 2:
+		return "warning"
+	case 3:
+		return "info"
+	case 4:
+		return "hint"
+	default:
+		return "error"
+	}
+}
+
+const (
+	maxOpenedFiles = 1024
+	maxDiagFiles   = 512
+)
+
+type openedFile struct {
+	version int
+	modTime time.Time
+	size    int64
+}
+
 // Client manages a long-lived connection to a local language server process over stdio.
 type Client struct {
-	root      string
-	cmd       *exec.Cmd
-	stdin     io.WriteCloser
-	stdout    io.ReadCloser
-	reader    *bufio.Reader
-	writeMu   sync.Mutex
-	reqID     atomic.Int64
-	pendingMu sync.Mutex
-	pending   map[int64]chan rpcResponse
-	openedMu  sync.Mutex
-	opened    map[string]int // file -> version
-	closed    atomic.Bool
+	root        string
+	cmd         *exec.Cmd
+	stdin       io.WriteCloser
+	stdout      io.ReadCloser
+	reader      *bufio.Reader
+	writeMu     sync.Mutex
+	reqID       atomic.Int64
+	pendingMu   sync.Mutex
+	pending     map[int64]chan rpcResponse
+	openedMu    sync.Mutex
+	opened      map[string]openedFile // file -> version + content fingerprint
+	diagMu      sync.RWMutex
+	diags       map[string][]Diagnostic
+	diagUpdated chan struct{}
+	closing     atomic.Bool
+	closed      atomic.Bool
+	closeOnce   sync.Once
+	closedCh    chan struct{}
+}
+
+// alive reports whether the client is neither closing nor closed.
+func (c *Client) alive() bool {
+	return c != nil && !c.closing.Load() && !c.closed.Load()
 }
 
 type rpcRequest struct {
@@ -316,13 +362,16 @@ func StartClient(ctx context.Context, root string, serverCmd []string) (*Client,
 	}
 
 	c := &Client{
-		root:    absRoot,
-		cmd:     cmd,
-		stdin:   stdin,
-		stdout:  stdout,
-		reader:  bufio.NewReader(stdout),
-		pending: make(map[int64]chan rpcResponse),
-		opened:  make(map[string]int),
+		root:        absRoot,
+		cmd:         cmd,
+		stdin:       stdin,
+		stdout:      stdout,
+		reader:      bufio.NewReader(stdout),
+		pending:     make(map[int64]chan rpcResponse),
+		opened:      make(map[string]openedFile),
+		diags:       make(map[string][]Diagnostic),
+		diagUpdated: make(chan struct{}),
+		closedCh:    make(chan struct{}),
 	}
 
 	go c.listen()
@@ -363,6 +412,14 @@ func StartClient(ctx context.Context, root string, serverCmd []string) (*Client,
 
 // Call sends a JSON-RPC request and unmarshals the result.
 func (c *Client) Call(ctx context.Context, method string, params any, result any) error {
+	if c.closing.Load() || c.closed.Load() {
+		return errors.New("lsp client closed")
+	}
+	return c.call(ctx, method, params, result)
+}
+
+// call is the internal request path used by Close during graceful shutdown.
+func (c *Client) call(ctx context.Context, method string, params any, result any) error {
 	if c.closed.Load() {
 		return errors.New("lsp client closed")
 	}
@@ -410,6 +467,13 @@ func (c *Client) Call(ctx context.Context, method string, params any, result any
 
 // Notify sends a JSON-RPC notification.
 func (c *Client) Notify(method string, params any) error {
+	if c.closing.Load() || c.closed.Load() {
+		return errors.New("lsp client closed")
+	}
+	return c.notify(method, params)
+}
+
+func (c *Client) notify(method string, params any) error {
 	if c.closed.Load() {
 		return errors.New("lsp client closed")
 	}
@@ -442,12 +506,28 @@ func (c *Client) send(msg any) error {
 
 func (c *Client) listen() {
 	defer func() {
+		// The stream is unusable: mark the client dead so the pool never
+		// hands it out again, fail all in-flight requests, and reap the
+		// language server process so it cannot linger as a zombie.
+		c.closing.Store(true)
+		c.closed.Store(true)
 		c.pendingMu.Lock()
 		for _, ch := range c.pending {
 			close(ch)
 		}
 		c.pending = make(map[int64]chan rpcResponse)
 		c.pendingMu.Unlock()
+		if c.cmd != nil && c.cmd.Process != nil {
+			_ = c.cmd.Process.Kill()
+			_ = c.cmd.Wait()
+		}
+		if c.closedCh != nil {
+			select {
+			case <-c.closedCh:
+			default:
+				close(c.closedCh)
+			}
+		}
 	}()
 
 	for {
@@ -464,55 +544,232 @@ func (c *Client) listen() {
 			if ok {
 				ch <- resp
 			}
+			continue
+		}
+
+		var notif struct {
+			Method string          `json:"method"`
+			Params json.RawMessage `json:"params"`
+		}
+		if err := json.Unmarshal(msg, &notif); err == nil && notif.Method == "textDocument/publishDiagnostics" {
+			c.handlePublishDiagnostics(notif.Params)
 		}
 	}
 }
 
-func readLSPMessage(r *bufio.Reader) ([]byte, error) {
-	var length int
-	for {
-		line, err := r.ReadString('\n')
-		if err != nil {
-			return nil, err
+type lspRawDiagnostic struct {
+	Range struct {
+		Start struct {
+			Line      int `json:"line"`
+			Character int `json:"character"`
+		} `json:"start"`
+	} `json:"range"`
+	Severity int             `json:"severity"`
+	Code     json.RawMessage `json:"code"`
+	Source   string          `json:"source"`
+	Message  string          `json:"message"`
+}
+
+func (c *Client) handlePublishDiagnostics(raw json.RawMessage) {
+	var params struct {
+		URI         string             `json:"uri"`
+		Diagnostics []lspRawDiagnostic `json:"diagnostics"`
+	}
+	if err := json.Unmarshal(raw, &params); err != nil || params.URI == "" {
+		return
+	}
+	p := normalizeDiagPath(uriToPath(params.URI))
+	out := make([]Diagnostic, 0, len(params.Diagnostics))
+	for _, d := range params.Diagnostics {
+		code := strings.Trim(string(d.Code), `"`)
+		if code == "null" {
+			code = ""
 		}
-		line = strings.TrimRight(line, "\r\n")
-		if line == "" {
-			break
+		sev := d.Severity
+		if sev == 0 {
+			sev = 1
 		}
-		k, v, ok := strings.Cut(line, ":")
-		if ok && strings.EqualFold(strings.TrimSpace(k), "content-length") {
-			if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
-				length = n
+		out = append(out, Diagnostic{
+			File:     p,
+			Line:     d.Range.Start.Line + 1,
+			Col:      d.Range.Start.Character + 1,
+			Severity: sev,
+			Code:     code,
+			Source:   d.Source,
+			Message:  d.Message,
+		})
+	}
+	c.diagMu.Lock()
+	if c.diags == nil {
+		c.diags = make(map[string][]Diagnostic)
+	}
+	if _, exists := c.diags[p]; !exists && len(c.diags) >= maxDiagFiles {
+		for k := range c.diags {
+			if k != p {
+				delete(c.diags, k)
+				break
 			}
 		}
 	}
-	if length <= 0 {
-		return nil, errors.New("missing or invalid Content-Length header")
+	c.diags[p] = out
+	if c.diagUpdated != nil {
+		close(c.diagUpdated)
 	}
-	buf := make([]byte, length)
-	if _, err := io.ReadFull(r, buf); err != nil {
+	c.diagUpdated = make(chan struct{})
+	c.diagMu.Unlock()
+}
+
+func normalizeDiagPath(p string) string {
+	if abs, err := filepath.Abs(p); err == nil {
+		p = abs
+	}
+	p = filepath.Clean(p)
+	if filepath.Separator == '\\' {
+		p = strings.ToLower(p)
+	}
+	return p
+}
+
+// Diagnostics returns a copy of the latest cached diagnostics for filePath.
+func (c *Client) Diagnostics(filePath string) []Diagnostic {
+	if c == nil {
+		return nil
+	}
+	key := normalizeDiagPath(filePath)
+	c.diagMu.RLock()
+	defer c.diagMu.RUnlock()
+	src := c.diags[key]
+	if len(src) == 0 {
+		return nil
+	}
+	out := make([]Diagnostic, len(src))
+	copy(out, src)
+	return out
+}
+
+// AllDiagnostics returns a snapshot copy of all cached diagnostics keyed by file path.
+func (c *Client) AllDiagnostics() map[string][]Diagnostic {
+	if c == nil {
+		return nil
+	}
+	c.diagMu.RLock()
+	defer c.diagMu.RUnlock()
+	out := make(map[string][]Diagnostic, len(c.diags))
+	for k, v := range c.diags {
+		cp := make([]Diagnostic, len(v))
+		copy(cp, v)
+		out[k] = cp
+	}
+	return out
+}
+
+// PullDiagnostics requests diagnostics via textDocument/diagnostic (LSP 3.17)
+// and falls back to cached publishDiagnostics notifications.
+func (c *Client) PullDiagnostics(ctx context.Context, filePath string) ([]Diagnostic, error) {
+	if c == nil {
+		return nil, errors.New("nil lsp client")
+	}
+	if err := c.EnsureDidOpen(filePath); err != nil {
 		return nil, err
 	}
-	return buf, nil
+	abs, err := filepath.Abs(filePath)
+	if err != nil {
+		abs = filePath
+	}
+	c.diagMu.RLock()
+	ch := c.diagUpdated
+	c.diagMu.RUnlock()
+
+	var pullResp struct {
+		Items []lspRawDiagnostic `json:"items"`
+	}
+	err = c.Call(ctx, "textDocument/diagnostic", map[string]any{
+		"textDocument": map[string]any{
+			"uri": pathToURI(abs),
+		},
+	}, &pullResp)
+	if err == nil && len(pullResp.Items) > 0 {
+		norm := normalizeDiagPath(abs)
+		out := make([]Diagnostic, 0, len(pullResp.Items))
+		for _, d := range pullResp.Items {
+			code := strings.Trim(string(d.Code), `"`)
+			if code == "null" {
+				code = ""
+			}
+			sev := d.Severity
+			if sev == 0 {
+				sev = 1
+			}
+			out = append(out, Diagnostic{
+				File:     norm,
+				Line:     d.Range.Start.Line + 1,
+				Col:      d.Range.Start.Character + 1,
+				Severity: sev,
+				Code:     code,
+				Source:   d.Source,
+				Message:  d.Message,
+			})
+		}
+		return out, nil
+	}
+	if existing := c.Diagnostics(abs); len(existing) > 0 {
+		return existing, nil
+	}
+	if ch != nil {
+		timer := time.NewTimer(250 * time.Millisecond)
+		defer timer.Stop()
+		select {
+		case <-ch:
+		case <-timer.C:
+		case <-ctx.Done():
+		}
+	}
+	return c.Diagnostics(abs), nil
 }
 
 // EnsureDidOpen ensures the file is synchronized with the language server.
+// An already-open file whose size or mtime changed is resent as a
+// textDocument/didChange with an incremented version.
 func (c *Client) EnsureDidOpen(filePath string) error {
 	abs, err := filepath.Abs(filePath)
 	if err != nil {
 		abs = filePath
 	}
+	info, err := os.Stat(abs)
+	if err != nil {
+		return err
+	}
+	modTime, size := info.ModTime(), info.Size()
 
 	c.openedMu.Lock()
 	defer c.openedMu.Unlock()
 
-	if _, ok := c.opened[abs]; ok {
+	prev, isOpen := c.opened[abs]
+	if isOpen && prev.modTime.Equal(modTime) && prev.size == size {
 		return nil
 	}
 
 	content, err := os.ReadFile(abs)
 	if err != nil {
 		return err
+	}
+
+	if isOpen {
+		version := prev.version + 1
+		params := map[string]any{
+			"textDocument": map[string]any{
+				"uri":     pathToURI(abs),
+				"version": version,
+			},
+			"contentChanges": []map[string]any{
+				{"text": string(content)},
+			},
+		}
+		if err := c.Notify("textDocument/didChange", params); err != nil {
+			return err
+		}
+		c.opened[abs] = openedFile{version: version, modTime: modTime, size: size}
+		return nil
 	}
 
 	ext := strings.ToLower(filepath.Ext(abs))
@@ -533,8 +790,15 @@ func (c *Client) EnsureDidOpen(filePath string) error {
 	if err := c.Notify("textDocument/didOpen", params); err != nil {
 		return err
 	}
-
-	c.opened[abs] = 1
+	if len(c.opened) >= maxOpenedFiles {
+		for k := range c.opened {
+			if k != abs {
+				delete(c.opened, k)
+				break
+			}
+		}
+	}
+	c.opened[abs] = openedFile{version: 1, modTime: modTime, size: size}
 	return nil
 }
 
@@ -643,59 +907,192 @@ func (c *Client) DocumentSymbols(ctx context.Context, file string) ([]SymbolInfo
 	return parseDocumentSymbols(raw)
 }
 
-// Close gracefully shuts down the language server.
+// Close gracefully shuts down the language server. The listen goroutine owns
+// cmd.Wait and marks the client closed/reaped; Close sends the LSP shutdown
+// handshake first (using the internal call path so the closing flag does not
+// block it), then waits briefly for the process to exit and kills it if not.
 func (c *Client) Close() error {
-	if c.closed.Swap(true) {
-		return nil
-	}
+	c.closeOnce.Do(func() {
+		c.closing.Store(true)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-
-	_ = c.Call(ctx, "shutdown", nil, nil)
-	_ = c.Notify("exit", nil)
-
-	_ = c.stdin.Close()
-	_ = c.stdout.Close()
-
-	if c.cmd != nil && c.cmd.Process != nil {
-		done := make(chan error, 1)
-		go func() { done <- c.cmd.Wait() }()
-		select {
-		case <-done:
-		case <-time.After(500 * time.Millisecond):
-			_ = c.cmd.Process.Kill()
+		if !c.closed.Load() {
+			_ = c.call(ctx, "shutdown", nil, nil)
+			_ = c.notify("exit", nil)
 		}
-	}
+		if c.stdin != nil {
+			_ = c.stdin.Close()
+		}
+
+		if c.closedCh != nil {
+			select {
+			case <-c.closedCh:
+				return
+			case <-time.After(500 * time.Millisecond):
+			}
+			if c.cmd != nil && c.cmd.Process != nil {
+				_ = c.cmd.Process.Kill()
+			}
+			if c.stdout != nil {
+				_ = c.stdout.Close()
+			}
+			select {
+			case <-c.closedCh:
+			case <-time.After(500 * time.Millisecond):
+			}
+			return
+		}
+		if c.stdout != nil {
+			_ = c.stdout.Close()
+		}
+	})
 	return nil
 }
 
-// Pool maintains active LSP clients per (root, command).
+const (
+	poolMaxClients = 8
+	poolIdleTTL    = 10 * time.Minute
+	poolReapEvery  = time.Minute
+)
+
+type pooledClient struct {
+	client   *Client
+	lastUsed time.Time
+}
+
+// Pool maintains a bounded set of LSP clients per (root, command), reusing
+// live clients and closing idle or dead ones.
 type Pool struct {
 	mu      sync.Mutex
-	clients map[string]*Client
+	clients map[string]*pooledClient
+	max     int
+	idleTTL time.Duration
+	once    sync.Once
 }
 
 // DefaultPool is the process-wide LSP client pool.
 var DefaultPool = &Pool{
-	clients: make(map[string]*Client),
+	clients: make(map[string]*pooledClient),
 }
 
-// GetOrStart retrieves an existing client or starts a new one.
-func (p *Pool) GetOrStart(ctx context.Context, root string, cmd []string) (*Client, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	key := fmt.Sprintf("%s::%s", root, strings.Join(cmd, " "))
-	if c, ok := p.clients[key]; ok && !c.closed.Load() {
-		return c, nil
+func (p *Pool) maxClients() int {
+	if p.max > 0 {
+		return p.max
 	}
+	return poolMaxClients
+}
+
+func (p *Pool) idleTTLVal() time.Duration {
+	if p.idleTTL > 0 {
+		return p.idleTTL
+	}
+	return poolIdleTTL
+}
+
+func (p *Pool) startReaper() {
+	p.once.Do(func() {
+		go func() {
+			ticker := time.NewTicker(poolReapEvery)
+			defer ticker.Stop()
+			for now := range ticker.C {
+				p.reapIdle(now)
+			}
+		}()
+	})
+}
+
+func (p *Pool) reapIdle(now time.Time) {
+	ttl := p.idleTTLVal()
+	p.mu.Lock()
+	var stale []*Client
+	for key, e := range p.clients {
+		if e == nil || !e.client.alive() || now.Sub(e.lastUsed) > ttl {
+			if e != nil {
+				stale = append(stale, e.client)
+			}
+			delete(p.clients, key)
+		}
+	}
+	p.mu.Unlock()
+	for _, c := range stale {
+		if c != nil {
+			_ = c.Close()
+		}
+	}
+}
+
+// GetOrStart retrieves an existing live client or starts a new one. The
+// handshake runs outside the pool lock so one slow server cannot block other
+// roots, and the pool stays bounded by evicting the least-recently-used entry.
+func (p *Pool) GetOrStart(ctx context.Context, root string, cmd []string) (*Client, error) {
+	p.startReaper()
+	if abs, err := filepath.Abs(root); err == nil {
+		root = abs
+	}
+	key := fmt.Sprintf("%s::%s", root, strings.Join(cmd, " "))
+	now := time.Now()
+
+	p.mu.Lock()
+	if p.clients == nil {
+		p.clients = make(map[string]*pooledClient)
+	}
+	if e, ok := p.clients[key]; ok {
+		if e != nil && e.client.alive() {
+			e.lastUsed = now
+			c := e.client
+			p.mu.Unlock()
+			return c, nil
+		}
+		delete(p.clients, key)
+	}
+	p.mu.Unlock()
 
 	c, err := StartClient(ctx, root, cmd)
 	if err != nil {
 		return nil, err
 	}
-	p.clients[key] = c
+
+	var toClose []*Client
+	p.mu.Lock()
+	if p.clients == nil {
+		p.clients = make(map[string]*pooledClient)
+	}
+	if e, ok := p.clients[key]; ok && e != nil && e.client.alive() {
+		// Another goroutine started the same server while we handshook;
+		// keep theirs and discard ours.
+		toClose = append(toClose, c)
+		e.lastUsed = now
+		c = e.client
+	} else {
+		if len(p.clients) >= p.maxClients() {
+			var evictKey string
+			var oldest time.Time
+			for k, e := range p.clients {
+				if e == nil {
+					evictKey = k
+					continue
+				}
+				if evictKey == "" || e.lastUsed.Before(oldest) {
+					evictKey, oldest = k, e.lastUsed
+				}
+			}
+			if evictKey != "" {
+				if e := p.clients[evictKey]; e != nil {
+					toClose = append(toClose, e.client)
+				}
+				delete(p.clients, evictKey)
+			}
+		}
+		p.clients[key] = &pooledClient{client: c, lastUsed: now}
+	}
+	p.mu.Unlock()
+
+	for _, old := range toClose {
+		if old != nil {
+			_ = old.Close()
+		}
+	}
 	return c, nil
 }
 
@@ -795,209 +1192,4 @@ func Query(ctx context.Context, req QueryRequest) (*QueryResult, error) {
 	return res, nil
 }
 
-// Helpers
-
-func pathToURI(p string) string {
-	abs, err := filepath.Abs(p)
-	if err != nil {
-		abs = p
-	}
-	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(abs)}).String()
-}
-
-func uriToPath(uriStr string) string {
-	u, err := url.Parse(uriStr)
-	if err != nil || u.Scheme != "file" {
-		return uriStr
-	}
-	p := u.Path
-	if runtime.GOOS == "windows" {
-		p = strings.TrimPrefix(p, "/")
-		p = filepath.FromSlash(p)
-	}
-	return p
-}
-
-func parseLocations(raw json.RawMessage, root string) ([]Location, error) {
-	if len(raw) == 0 || string(raw) == "null" {
-		return nil, nil
-	}
-
-	// Could be Location, []Location, or LocationLink[]
-	var single struct {
-		URI   string `json:"uri"`
-		Range Range  `json:"range"`
-	}
-	if err := json.Unmarshal(raw, &single); err == nil && single.URI != "" {
-		p := uriToPath(single.URI)
-		rel, _ := filepath.Rel(root, p)
-		if rel == "" || strings.HasPrefix(rel, "..") {
-			rel = p
-		}
-		return []Location{{
-			URI:   single.URI,
-			File:  rel,
-			Line:  single.Range.Start.Line + 1,
-			Col:   single.Range.Start.Character + 1,
-			Range: single.Range,
-		}}, nil
-	}
-
-	var multi []struct {
-		URI            string `json:"uri"`
-		Range          Range  `json:"range"`
-		TargetURI      string `json:"targetUri"`
-		TargetRange    Range  `json:"targetRange"`
-		TargetSelRange Range  `json:"targetSelectionRange"`
-	}
-	if err := json.Unmarshal(raw, &multi); err == nil {
-		var out []Location
-		for _, m := range multi {
-			uri := m.URI
-			rng := m.Range
-			if uri == "" && m.TargetURI != "" {
-				uri = m.TargetURI
-				rng = m.TargetSelRange
-			}
-			p := uriToPath(uri)
-			rel, _ := filepath.Rel(root, p)
-			if rel == "" || strings.HasPrefix(rel, "..") {
-				rel = p
-			}
-			out = append(out, Location{
-				URI:   uri,
-				File:  rel,
-				Line:  rng.Start.Line + 1,
-				Col:   rng.Start.Character + 1,
-				Range: rng,
-			})
-		}
-		return out, nil
-	}
-
-	return nil, nil
-}
-
-func parseHover(contents any) *HoverInfo {
-	info := &HoverInfo{}
-	switch v := contents.(type) {
-	case string:
-		info.Raw = v
-		info.Doc = v
-	case map[string]any:
-		if val, ok := v["value"].(string); ok {
-			info.Raw = val
-			info.Doc = val
-		}
-	case []any:
-		var parts []string
-		for _, item := range v {
-			if s, ok := item.(string); ok {
-				parts = append(parts, s)
-			} else if m, ok := item.(map[string]any); ok {
-				if val, ok := m["value"].(string); ok {
-					parts = append(parts, val)
-				}
-			}
-		}
-		info.Raw = strings.Join(parts, "\n\n")
-		info.Doc = info.Raw
-	}
-
-	// Extract code snippet if present
-	if strings.HasPrefix(info.Raw, "```") {
-		lines := strings.Split(info.Raw, "\n")
-		if len(lines) > 2 {
-			end := -1
-			for i := 1; i < len(lines); i++ {
-				if strings.HasPrefix(lines[i], "```") {
-					end = i
-					break
-				}
-			}
-			if end > 0 {
-				info.Signature = strings.Join(lines[1:end], "\n")
-				info.Doc = strings.TrimSpace(strings.Join(lines[end+1:], "\n"))
-			}
-		}
-	}
-	return info
-}
-
-var symbolKindNames = map[int]string{
-	1:  "file",
-	2:  "module",
-	3:  "namespace",
-	4:  "package",
-	5:  "class",
-	6:  "method",
-	7:  "property",
-	8:  "field",
-	9:  "constructor",
-	10: "enum",
-	11: "interface",
-	12: "function",
-	13: "variable",
-	14: "constant",
-	15: "string",
-	16: "number",
-	17: "boolean",
-	18: "array",
-	19: "object",
-	20: "key",
-	21: "null",
-	22: "enum-member",
-	23: "struct",
-	24: "event",
-	25: "operator",
-	26: "type-parameter",
-}
-
-func parseDocumentSymbols(raw json.RawMessage) ([]SymbolInfo, error) {
-	if len(raw) == 0 || string(raw) == "null" {
-		return nil, nil
-	}
-
-	type rawDocSymbol struct {
-		Name           string          `json:"name"`
-		Detail         string          `json:"detail,omitempty"`
-		Kind           int             `json:"kind"`
-		Range          Range           `json:"range"`
-		SelectionRange Range           `json:"selectionRange"`
-		Children       []*rawDocSymbol `json:"children,omitempty"`
-	}
-
-	var rawList []*rawDocSymbol
-	if err := json.Unmarshal(raw, &rawList); err == nil {
-		var convert func(s *rawDocSymbol) SymbolInfo
-		convert = func(s *rawDocSymbol) SymbolInfo {
-			kindName := symbolKindNames[s.Kind]
-			if kindName == "" {
-				kindName = "symbol"
-			}
-			var children []SymbolInfo
-			for _, c := range s.Children {
-				if c != nil {
-					children = append(children, convert(c))
-				}
-			}
-			return SymbolInfo{
-				Name:           s.Name,
-				Kind:           kindName,
-				KindCode:       s.Kind,
-				Detail:         s.Detail,
-				Range:          s.Range,
-				SelectionRange: s.SelectionRange,
-				Children:       children,
-			}
-		}
-		var out []SymbolInfo
-		for _, s := range rawList {
-			if s != nil {
-				out = append(out, convert(s))
-			}
-		}
-		return out, nil
-	}
-	return nil, nil
-}
+// Helpers moved to locations.go and protocol.go

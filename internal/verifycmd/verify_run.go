@@ -117,6 +117,7 @@ type verifyFlags struct {
 	full                 bool
 	staged               bool
 	cve                  bool
+	noCVE                bool
 	license              bool
 	secrets              bool
 	changed              bool
@@ -167,6 +168,8 @@ func parseVerifyFlags(args []string) (verifyFlags, []string, error) {
 			p.SetBool(&f.staged, "--staged", inline, hasInline)
 		case "--cve":
 			p.SetBool(&f.cve, "--cve", inline, hasInline)
+		case "--no-cve":
+			p.SetBool(&f.noCVE, "--no-cve", inline, hasInline)
 		case "--license":
 			p.SetBool(&f.license, "--license", inline, hasInline)
 		case "--secrets":

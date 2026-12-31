@@ -725,7 +725,7 @@ func D() string { return web.W() }
 	}
 	found := false
 	for _, v := range ar.Violations {
-		if strings.Contains(v, "db/db.go") {
+		if strings.Contains(filepath.ToSlash(v), "db/db.go") {
 			found = true
 		}
 	}

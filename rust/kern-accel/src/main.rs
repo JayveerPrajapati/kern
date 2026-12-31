@@ -1,5 +1,7 @@
+mod effects;
 mod embedder;
 mod indexer;
+mod ops;
 mod scanner;
 mod vecsearch;
 
@@ -25,6 +27,20 @@ struct Request {
     files: Vec<String>,
     #[serde(default)]
     texts: Vec<String>,
+    #[serde(default)]
+    edges: Vec<effects::EffectEdge>,
+    #[serde(default)]
+    sinks: std::collections::HashMap<String, Vec<String>>,
+    #[serde(default)]
+    since_ms: u64,
+    #[serde(default)]
+    text_query: String,
+    #[serde(default)]
+    patterns: Vec<String>,
+    #[serde(default)]
+    targets: Vec<String>,
+    #[serde(default)]
+    max_depth: usize,
 }
 
 #[derive(Serialize)]
@@ -39,7 +55,11 @@ struct Response {
 
 fn dispatch(req: Request) -> Response {
     let res = match req.op.as_str() {
-        "ping" => Ok(serde_json::json!({"status": "ok", "engine": "rust"})),
+        "ping" => Ok(serde_json::json!({
+            "status": "ok",
+            "engine": "rust",
+            "version": env!("CARGO_PKG_VERSION")
+        })),
         "index_delta" => indexer::index_delta(&req.root, &req.files)
             .and_then(|files| serde_json::to_value(files).map_err(|e| e.to_string())),
         "embed_batch" => embedder::embed_batch(&req.model, &req.texts)
@@ -48,6 +68,40 @@ fn dispatch(req: Request) -> Response {
             .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string())),
         "scan_pii" => scanner::scan_pii(&req.root, &req.files)
             .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string())),
+        "effect_propagate" => effects::effect_propagate(&req.edges, &req.sinks)
+            .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string())),
+        "dirty_files" => ops::dirty_files(&req.root, req.since_ms, &req.files)
+            .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string())),
+        "search_text" => ops::search_text(&req.root, &req.text_query, &req.files, req.top_k)
+            .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string())),
+        "sec_scan_prefilter" => ops::sec_scan_prefilter(&req.root, &req.files, &req.patterns)
+            .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string())),
+        "blast_radius" => {
+            let gedges: Vec<ops::GraphEdge> = req
+                .edges
+                .iter()
+                .map(|e| ops::GraphEdge {
+                    from: e.from.clone(),
+                    to: e.to.clone(),
+                    opaque: e.opaque,
+                })
+                .collect();
+            ops::blast_radius(&gedges, &req.targets, req.max_depth)
+                .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+        }
+        "communities" => {
+            let gedges: Vec<ops::GraphEdge> = req
+                .edges
+                .iter()
+                .map(|e| ops::GraphEdge {
+                    from: e.from.clone(),
+                    to: e.to.clone(),
+                    opaque: e.opaque,
+                })
+                .collect();
+            ops::communities(&gedges)
+                .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
+        }
         other => Err(format!("unsupported op: {}", other)),
     };
     match res {

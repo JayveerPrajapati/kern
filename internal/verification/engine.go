@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/JayveerPrajapati/kern/internal/architecture"
 	"github.com/JayveerPrajapati/kern/internal/calibrate"
 	"github.com/JayveerPrajapati/kern/internal/ci"
 	"github.com/JayveerPrajapati/kern/internal/config"
@@ -24,6 +25,7 @@ import (
 	"github.com/JayveerPrajapati/kern/internal/fsutil"
 	"github.com/JayveerPrajapati/kern/internal/guard"
 	"github.com/JayveerPrajapati/kern/internal/index"
+	"github.com/JayveerPrajapati/kern/internal/lspbridge"
 	"github.com/JayveerPrajapati/kern/internal/metrics"
 	"github.com/JayveerPrajapati/kern/internal/sandbox"
 	"github.com/JayveerPrajapati/kern/internal/secscan"
@@ -73,6 +75,8 @@ type Engine struct {
 	// Tradeoff (documented): scoped runs do not catch regressions in
 	// dependent packages — CI's full tier owns that guarantee.
 	testPackages []string
+	// changedFiles scopes polyglot static analysis / ecosystem checks when non-empty.
+	changedFiles []string
 	// ctx bounds the subprocess checks (build/test/vet/bench/e2e); nil =
 	// context.Background(). Set via WithContext so a caller cancellation
 	// (MCP client disconnect) kills in-flight subprocesses instead of
@@ -103,6 +107,14 @@ func FullTests(full bool) Option {
 func (e *Engine) WithFullTests(full bool) *Engine {
 	e.fullTests = full
 	return e
+}
+
+// ChangedFiles returns an Option that scopes polyglot checks to the given
+// changed file paths (used by fast=true verification).
+func ChangedFiles(files []string) Option {
+	return func(e *Engine) {
+		e.changedFiles = files
+	}
 }
 
 // TestPackages returns an Option that scopes the default test step to the
@@ -757,6 +769,20 @@ func foldTestOutcome(res *verdict.TestResult, sr *sandbox.Result) {
 	if res.Passed == 0 && res.Failed == 0 && res.Skipped == 0 {
 		if p, f, s, ok := parsePytestSummary(sr.Output); ok {
 			res.Passed, res.Failed, res.Skipped = p, f, s
+		} else if p, f, s, ok := parseCargoTestSummary(sr.Output); ok {
+			res.Passed, res.Failed, res.Skipped = p, f, s
+		} else if p, f, s, ok := parseMavenGradleSummary(sr.Output); ok {
+			res.Passed, res.Failed, res.Skipped = p, f, s
+		} else if p, f, s, ok := parseJestVitestSummary(sr.Output); ok {
+			res.Passed, res.Failed, res.Skipped = p, f, s
+		}
+	}
+	if !sr.OK || res.Failed > 0 {
+		if props := ExtractPropTestCounterexamples(sr.Output); len(props) > 0 {
+			summary := FormatPropTestSummary(props)
+			if summary != "" {
+				res.Output = summary + "\n" + res.Output
+			}
 		}
 	}
 	if sr.OK && res.Passed == 0 && res.Failed == 0 {
@@ -868,36 +894,130 @@ func (e *Engine) VerifyE2ETests() *verdict.E2ETestResult {
 // absence (F1).
 func (e *Engine) VerifyStaticAnalysis() *verdict.StaticAnalysisResult {
 	res := &verdict.StaticAnalysisResult{}
-	// Polyglot (C2): static analysis defaults to `go vet` for Go modules and
-	// is otherwise opt-in via `verify.lint` in .kern/config.json (or
-	// KERN_VERIFY_LINT) — ecosystem linters that need project setup (npm
-	// run lint, golangci-lint) would false-fail when unconfigured, so they
-	// are never auto-detected. An explicit override always wins.
 	if override := config.String(e.root, "KERN_VERIFY_LINT", "verify.lint", ""); override != "" {
 		cmd, args := splitVerifyCommand(override)
 		res.Tool = override
 		e.runStaticAnalysis(cmd, args, e.root, res)
 		return res
 	}
-	// Gate `go vet ./...` on go.mod: on a module-less root it exits 1 with
-	// "pattern ./...: directory prefix . does not contain main module".
-	if fsutil.HasGoMod(e.goRoot()) {
-		res.Tool = "go vet"
-		cmd, args := "go", []string{"vet", "./..."}
-		if c, err := validate.DetectKind(e.goRoot(), "lint"); err == nil && c.Cmd == "go" {
-			cmd, args = c.Cmd, c.Args
-			res.Tool = c.Name
+	cmds, err := validate.DetectAllKind(e.root, "lint", e.changedFiles...)
+	if err == nil && len(cmds) > 0 {
+		var filtered []*validate.Command
+		for _, c := range cmds {
+			if c.Name == "go vet (no module)" {
+				continue
+			}
+			filtered = append(filtered, c)
 		}
-		e.runStaticAnalysis(cmd, args, e.goRoot(), res)
+		cmds = filtered
+	}
+	if err == nil && len(cmds) > 0 {
+		var tools []string
+		var allOutputs []string
+		allOK := true
+		var totalDur time.Duration
+		for _, c := range cmds {
+			sub := &verdict.StaticAnalysisResult{Tool: c.Name}
+			dir := e.root
+			if c.Cmd == "go" && fsutil.HasGoMod(e.goRoot()) {
+				dir = e.goRoot()
+			}
+			e.runStaticAnalysis(c.Cmd, c.Args, dir, sub)
+			tools = append(tools, c.Name)
+			totalDur += sub.Duration
+			if sub.Status == verdict.StatusSkipped {
+				continue
+			}
+			if !sub.OK {
+				allOK = false
+			}
+			res.Findings = append(res.Findings, sub.Findings...)
+			if sub.Output != "" {
+				allOutputs = append(allOutputs, sub.Output)
+			}
+			if sub.LogPath != "" {
+				res.LogPath = sub.LogPath
+			}
+		}
+		res.Tool = strings.Join(tools, ", ")
+		res.Duration = totalDur
+		res.OK = allOK && len(res.Findings) == 0
+		res.Output = strings.Join(allOutputs, "\n")
+		e.appendLSPDiagnostics(res)
 		return res
 	}
-	// Module-less root: per-file `gofmt -e` syntax baseline (mirrors
-	// checks.go's no-module path). gofmt -e exits non-zero only on syntax
-	// errors; on success it prints the reformatted file, which is noise and
-	// is discarded.
+	// If Go module lives in a child dir (e.goRoot() != e.root), run go vet there.
+	if fsutil.HasGoMod(e.goRoot()) {
+		res.Tool = "go vet"
+		e.runStaticAnalysis("go", []string{"vet", "./..."}, e.goRoot(), res)
+		return res
+	}
+	// If a lint step was declared/detected but its binary isn't installed,
+	// degrade cleanly to StatusSkipped rather than false FAIL.
+	if err != nil && !errors.Is(err, validate.ErrNoProjectType) && !errors.Is(err, validate.ErrNoKindCommand) {
+		res.Tool = "lint"
+		res.Status = verdict.StatusSkipped
+		res.OK = true
+		res.Output = err.Error()
+		return res
+	}
+	// Module-less Go root fallback: per-file `gofmt -e` syntax baseline.
 	res.Tool = "gofmt -e"
 	e.runGofmtBaseline(res)
 	return res
+}
+
+// FoldLSPDiagnostics merges normalized LSP diagnostics into res. Errors (severity 1)
+// become Findings (making OK false); warnings/info/hints are recorded cleanly.
+func FoldLSPDiagnostics(res *verdict.StaticAnalysisResult, diags []lspbridge.Diagnostic) {
+	if res == nil || len(diags) == 0 {
+		return
+	}
+	for _, d := range diags {
+		src := d.Source
+		if src == "" {
+			src = "lsp"
+		}
+		line := fmt.Sprintf("%s:%d:%d: [%s/%s] %s", d.File, d.Line, d.Col, src, d.SeverityLabel(), d.Message)
+		if d.Severity <= 1 {
+			res.Findings = append(res.Findings, line)
+			res.OK = false
+		} else {
+			if res.Output != "" {
+				res.Output += "\n"
+			}
+			res.Output += line
+		}
+	}
+}
+
+func (e *Engine) appendLSPDiagnostics(res *verdict.StaticAnalysisResult) {
+	if os.Getenv("KERN_VERIFY_LSP") != "1" || len(e.changedFiles) == 0 {
+		return
+	}
+	for _, f := range e.changedFiles {
+		abs := f
+		if !filepath.IsAbs(abs) {
+			abs = filepath.Join(e.root, f)
+		}
+		cmd, _, found := lspbridge.DetectServer(abs)
+		if !found || len(cmd) == 0 {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(e.context(), 5*time.Second)
+		client, err := lspbridge.StartClient(ctx, e.root, cmd)
+		if err == nil {
+			diags, derr := client.PullDiagnostics(ctx, abs)
+			if derr == nil && len(diags) > 0 {
+				FoldLSPDiagnostics(res, diags)
+				if !strings.Contains(res.Tool, "lsp") {
+					res.Tool += ", lsp"
+				}
+			}
+			_ = client.Close()
+		}
+		cancel()
+	}
 }
 
 // runStaticAnalysis executes a linter command and parses its output into the
@@ -1249,8 +1369,8 @@ func (e *Engine) VerifySecurity() *verdict.SecurityResult {
 	return res
 }
 
-// VerifyArchitecture runs the architectural rule checks (wraps v1 intel guard
-// rules loaded from .kern/boundaries.json).
+// VerifyArchitecture runs the architectural rule checks against both
+// .kern/boundaries.json (guard) and .kern/architecture.yaml (architecture).
 func (e *Engine) VerifyArchitecture() *verdict.ArchitectureResult {
 	res := &verdict.ArchitectureResult{}
 	b, err := guard.LoadBoundaries(e.root)
@@ -1258,69 +1378,102 @@ func (e *Engine) VerifyArchitecture() *verdict.ArchitectureResult {
 		res.OK = false
 		return res
 	}
+	archCfg, archErr := architecture.Load(e.root)
+	if archErr != nil {
+		res.Violations = append(res.Violations, "invalid .kern/architecture.yaml: "+archErr.Error())
+		res.OK = false
+		return res
+	}
+	hasArch := archCfg != nil && (len(archCfg.Rules) > 0 || len(archCfg.Layers) > 0)
+
 	ix := e.loadIndex()
 	if ix == nil {
 		res.OK = false
 		return res
 	}
-	// No explicit .kern/boundaries.json: fall back to the inferred layered
-	// guardrails (same semantics as kern guard / kern impact / the MCP guard
-	// handler) so the architecture check is ENFORCED by default instead of
-	// silently skipped. The inference is surfaced on the result so operators
-	// know to pin explicit rules for deterministic enforcement.
+	// No explicit .kern/boundaries.json or .kern/architecture.yaml: fall back to
+	// the inferred layered guardrails so the architecture check is ENFORCED by
+	// default instead of silently skipped.
 	inferred := false
-	if b == nil {
+	if b == nil && !hasArch {
 		b = guard.InferBoundaries(ix)
 		inferred = true
 	}
 	files := listSourceFiles(e.root)
-	violations, skipped := guard.CheckBoundariesPrecise(ix, b, files, false)
-	if inferred {
-		// The guard IS enforced with inferred rules — never claim otherwise.
-		// Surface the inference as a warning (advisory) so the absence of an
-		// explicit rules file stays observable, while OK stays driven by real
-		// violations: inferred violations DO fail the check.
-		msg := fmt.Sprintf("no .kern/boundaries.json found — verified against %d inferred layered boundary rule(s); create .kern/boundaries.json to pin explicit rules", len(b.Rules))
-		res.Warnings = append(res.Warnings, msg)
-		if e.bus != nil {
-			e.bus.Publish(eventbus.Event{
-				Kind:    eventbus.ArchitectureWarning,
-				Source:  "verification",
-				Subject: "architecture",
-				Payload: map[string]string{"warning": msg},
-			})
+	if b != nil {
+		violations, skipped := guard.CheckBoundariesPrecise(ix, b, files, false)
+		if inferred {
+			msg := fmt.Sprintf("no .kern/boundaries.json found — verified against %d inferred layered boundary rule(s); create .kern/boundaries.json to pin explicit rules", len(b.Rules))
+			res.Warnings = append(res.Warnings, msg)
+			if e.bus != nil {
+				e.bus.Publish(eventbus.Event{
+					Kind:    eventbus.ArchitectureWarning,
+					Source:  "verification",
+					Subject: "architecture",
+					Payload: map[string]string{"warning": msg},
+				})
+			}
+		} else if n := skipped["boundaries-not-configured"]; n > 0 {
+			msg := fmt.Sprintf("no boundary rules configured (.kern/boundaries.json not found) — architecture guard NOT enforced; %d files unchecked", n)
+			res.Warnings = append(res.Warnings, msg)
+			if e.bus != nil {
+				e.bus.Publish(eventbus.Event{
+					Kind:    eventbus.ArchitectureWarning,
+					Source:  "verification",
+					Subject: "architecture",
+					Payload: map[string]string{"warning": msg},
+				})
+			}
 		}
-	} else if n := skipped["boundaries-not-configured"]; n > 0 {
-		// A missing boundaries file with files in scope is a warning, not a
-		// violation: the guard was not enforced. Surface it on the result and the
-		// bus so it is observable, but keep OK driven by real violations — a WARN
-		// must not silently pass, yet must not fail an advisory verify either.
-		msg := fmt.Sprintf("no boundary rules configured (.kern/boundaries.json not found) — architecture guard NOT enforced; %d files unchecked", n)
-		res.Warnings = append(res.Warnings, msg)
-		if e.bus != nil {
-			e.bus.Publish(eventbus.Event{
-				Kind:    eventbus.ArchitectureWarning,
-				Source:  "verification",
-				Subject: "architecture",
-				Payload: map[string]string{"warning": msg},
-			})
+		for _, v := range violations {
+			res.Violations = append(res.Violations, renderViolation(v))
+			if e.bus != nil {
+				e.bus.Publish(eventbus.Event{
+					Kind:    eventbus.ArchitectureViolation,
+					Source:  "verification",
+					Subject: v.CallerFile,
+					Payload: map[string]string{"caller": v.CallerFile, "callee": v.CalleeFile, "from": v.RuleFrom, "to": v.RuleTo},
+				})
+			}
 		}
 	}
-	for _, v := range violations {
-		res.Violations = append(res.Violations, renderViolation(v))
-		// Emit an architecture.violation event per violation so the bus
-		// carries individual violations to webhooks/audit.
-		if e.bus != nil {
-			e.bus.Publish(eventbus.Event{
-				Kind:    eventbus.ArchitectureViolation,
-				Source:  "verification",
-				Subject: v.CallerFile,
-				Payload: map[string]string{"caller": v.CallerFile, "callee": v.CalleeFile, "from": v.RuleFrom, "to": v.RuleTo},
-			})
+	if hasArch {
+		strict := os.Getenv("KERN_VERIFY_STRICT") == "1" || strings.EqualFold(archCfg.Mode, "enforce")
+		for _, av := range architecture.NewEngine(archCfg).Check(ix, files) {
+			line := renderArchViolation(av)
+			if av.Severity == "warning" && !strict {
+				res.Warnings = append(res.Warnings, line)
+				if e.bus != nil {
+					e.bus.Publish(eventbus.Event{
+						Kind:    eventbus.ArchitectureWarning,
+						Source:  "verification",
+						Subject: av.CallerFile,
+						Payload: map[string]string{"warning": line, "rule_id": av.RuleID},
+					})
+				}
+				continue
+			}
+			res.Violations = append(res.Violations, line)
+			if e.bus != nil {
+				e.bus.Publish(eventbus.Event{
+					Kind:    eventbus.ArchitectureViolation,
+					Source:  "verification",
+					Subject: av.CallerFile,
+					Payload: map[string]string{"caller": av.CallerFile, "callee": av.CalleeFile, "rule_id": av.RuleID},
+				})
+			}
 		}
 	}
 	res.OK = len(res.Violations) == 0
 	return res
+}
+
+func renderArchViolation(v architecture.Violation) string {
+	base := renderViolation(v.Violation)
+	if v.RuleID != "" {
+		return fmt.Sprintf("[%s] %s", v.RuleID, base)
+	}
+	return base
 }
 
 // VerifyDependency verifies real module dependencies (missing modules,
