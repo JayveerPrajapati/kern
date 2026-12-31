@@ -62,7 +62,7 @@ func TargetsCodeFile(seg, root string) bool {
 		if !codeExts[strings.ToLower(filepath.Ext(a))] {
 			continue
 		}
-		if filepath.IsAbs(a) {
+		if filepath.IsAbs(a) || strings.HasPrefix(a, "/") {
 			if strings.HasPrefix(filepath.Clean(a), root+string(filepath.Separator)) {
 				return true
 			}

@@ -166,7 +166,7 @@ func renderFirstSlice(pkt *domain.ContextPacket) string {
 // dirFor returns the package directory of a file path ("" for a root-level
 // file, so the verify command reads "go test ./").
 func dirFor(path string) string {
-	dir := filepath.Dir(path)
+	dir := filepath.ToSlash(filepath.Dir(path))
 	if dir == "." {
 		return ""
 	}

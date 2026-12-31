@@ -57,19 +57,11 @@ func TestReadmeFrameworkCountDerived(t *testing.T) {
 	readme := string(b)
 	want := strconv.Itoa(len(Catalog()))
 
-	banner := regexp.MustCompile(`(\d+) Frameworks Recognized`).FindStringSubmatch(readme)
-	if len(banner) != 2 {
-		t.Fatal(`README banner lacks an "N Frameworks Recognized" claim to guard`)
+	claim := regexp.MustCompile(`\*\*(\d+) frameworks\*\* recognized`).FindStringSubmatch(readme)
+	if len(claim) != 2 {
+		t.Fatal(`README lacks a "**N frameworks** recognized" claim to guard`)
 	}
-	if banner[1] != want {
-		t.Errorf("README banner claims %s frameworks, catalog has %s", banner[1], want)
-	}
-
-	summary := regexp.MustCompile(`Recognized Frameworks \((\d+)\)`).FindStringSubmatch(readme)
-	if len(summary) != 2 {
-		t.Fatal(`README details summary lacks a "Recognized Frameworks (N)" claim to guard`)
-	}
-	if summary[1] != want {
-		t.Errorf("README details summary claims %s frameworks, catalog has %s", summary[1], want)
+	if claim[1] != want {
+		t.Errorf("README claims %s frameworks, catalog has %s", claim[1], want)
 	}
 }

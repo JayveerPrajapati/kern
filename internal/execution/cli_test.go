@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -254,7 +255,9 @@ func TestRunBuildAllowsLiteralSubstitutionText(t *testing.T) {
 
 	allowed := []string{
 		"echo 'literal $(whoami) and `date`'",
-		"cat <<'EOF'\n| `x` | $(y) |\nEOF",
+	}
+	if runtime.GOOS != "windows" {
+		allowed = append(allowed, "cat <<'EOF'\n| `x` | $(y) |\nEOF")
 	}
 	for _, cmd := range allowed {
 		stderr, code := cliCaptureStderrExit(t, func() int {

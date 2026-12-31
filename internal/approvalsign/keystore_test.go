@@ -3,6 +3,7 @@ package approvalsign
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -24,12 +25,14 @@ func TestSigningKeyRoundTrip(t *testing.T) {
 	if !SignatureValid(a, pub, "/repo") {
 		t.Fatal("signature from the encrypted key must verify with the public key")
 	}
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.Mode().Perm() != 0o600 {
-		t.Fatalf("signing key file mode = %o, want 600", info.Mode().Perm())
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != 0o600 {
+			t.Fatalf("signing key file mode = %o, want 600", info.Mode().Perm())
+		}
 	}
 	// The public key file must be readable without a passphrase (verification
 	// runs at exec time, where no human is present).

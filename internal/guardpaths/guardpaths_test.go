@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 )
 
@@ -25,6 +26,13 @@ func TestExtraRootsFromEnv(t *testing.T) {
 		return ""
 	})
 	want := []string{"/a/b", "/c/d", "/e/f", "/g/h"}
+	if runtime.GOOS == "windows" {
+		for i, w := range want {
+			if abs, err := filepath.Abs(w); err == nil {
+				want[i] = abs
+			}
+		}
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("ExtraRootsFromEnv = %v, want %v", got, want)
 	}

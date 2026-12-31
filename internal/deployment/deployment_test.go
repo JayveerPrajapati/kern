@@ -2,6 +2,7 @@ package deployment
 
 import (
 	"context"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -42,10 +43,14 @@ func TestShellDeployerRefusedWithoutAllowDeploy(t *testing.T) {
 // TestShellDeployerRunsCommand verifies a real command runs and receives the
 // deployment context as env vars when KERN_ALLOW_DEPLOY=1.
 func TestShellDeployerRunsCommand(t *testing.T) {
+	cmdStr := "echo deploying $KERN_SERVICE"
+	if runtime.GOOS == "windows" {
+		cmdStr = "echo deploying %KERN_SERVICE%"
+	}
 	t.Setenv("KERN_ALLOW_DEPLOY", "1")
-	t.Setenv("KERN_DEPLOY_COMMAND", "echo deploying $KERN_SERVICE")
+	t.Setenv("KERN_DEPLOY_COMMAND", cmdStr)
 
-	d := &ShellDeployer{Command: "echo deploying $KERN_SERVICE", Timeout: 10 * time.Second}
+	d := &ShellDeployer{Command: cmdStr, Timeout: 10 * time.Second}
 	res, err := d.Deploy(context.Background(), DeployRequest{Service: "checkout", Version: "v1"})
 	if err != nil {
 		t.Fatalf("Deploy: %v", err)

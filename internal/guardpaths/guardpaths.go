@@ -294,11 +294,12 @@ func isWorkspaceRoot(res, root string, extraRoots []string) bool {
 	if res == "" {
 		return false
 	}
-	if res == filepath.Clean(root) {
+	rc := filepath.Clean(res)
+	if rc == filepath.Clean(root) {
 		return true
 	}
 	for _, r := range extraRoots {
-		if res == r {
+		if rc == filepath.Clean(r) {
 			return true
 		}
 	}
@@ -312,7 +313,7 @@ func isWorkspaceRoot(res, root string, extraRoots []string) bool {
 // extraRoots (KERN_MCP_ROOTS) are accepted for absolute targets only.
 func ResolveInRoot(p, root string, extraRoots []string) (string, bool) {
 	abs := p
-	if !filepath.IsAbs(abs) {
+	if !filepath.IsAbs(abs) && !strings.HasPrefix(abs, "/") {
 		// A relative path may never climb out of the root with ".." — the
 		// temp-dir allowance below is for explicit absolute /tmp targets,
 		// not for escapes that happen to land under TMPDIR (test roots).
@@ -325,19 +326,22 @@ func ResolveInRoot(p, root string, extraRoots []string) (string, bool) {
 		}
 		abs = filepath.Join(root, p)
 	}
-	clean := filepath.Clean(abs)
-	rootClean := filepath.Clean(root)
-	if clean == rootClean || strings.HasPrefix(clean, rootClean+string(filepath.Separator)) {
-		return clean, true
+	nativeClean := filepath.Clean(abs)
+	clean := filepath.ToSlash(nativeClean)
+	rootClean := filepath.ToSlash(filepath.Clean(root))
+	if clean == rootClean || strings.HasPrefix(clean, rootClean+"/") {
+		return nativeClean, true
 	}
 	for _, r := range extraRoots {
-		if clean == r || strings.HasPrefix(clean, r+string(filepath.Separator)) {
-			return clean, true
+		rc := filepath.ToSlash(filepath.Clean(r))
+		if clean == rc || strings.HasPrefix(clean, rc+"/") {
+			return nativeClean, true
 		}
 	}
 	for _, tmp := range tempRoots() {
-		if strings.HasPrefix(clean, tmp+string(filepath.Separator)) {
-			return clean, true
+		tc := filepath.ToSlash(filepath.Clean(tmp))
+		if strings.HasPrefix(clean, tc+"/") {
+			return nativeClean, true
 		}
 	}
 	return "", false

@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -21,9 +22,11 @@ func TestInstallWritesHook(t *testing.T) {
 	if !strings.Contains(string(b), "hook store") {
 		t.Fatalf("hook missing store command: %s", b)
 	}
-	fi, _ := os.Stat(hook)
-	if fi.Mode()&0o111 == 0 {
-		t.Fatal("hook must be executable")
+	if runtime.GOOS != "windows" {
+		fi, _ := os.Stat(hook)
+		if fi.Mode()&0o111 == 0 {
+			t.Fatal("hook must be executable")
+		}
 	}
 }
 

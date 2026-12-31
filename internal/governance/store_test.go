@@ -5,6 +5,7 @@ import (
 	"github.com/JayveerPrajapati/kern/internal/govaudit"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -499,6 +500,9 @@ func TestNewFileStoreCorruptFileSelfHeals(t *testing.T) {
 // owner-only (0o600) and the approvals directory created 0o700, so other
 // local users cannot read pending approvals, gated task keys, or approvers.
 func TestFileStoreSavePerms(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX 0600/0700 file modes are not enforced on Windows")
+	}
 	root := t.TempDir()
 	s := NewFileStore(root)
 	if err := s.AddPending(domain.Approval{ID: "appr-perm", TaskID: "task-perm", Status: "pending", RequestedAt: time.Now()}); err != nil {
