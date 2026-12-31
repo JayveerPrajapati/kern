@@ -158,7 +158,8 @@ type flags struct {
 	verifyTokenReduction bool
 	scanPath             string
 	types                string
-	cve                  bool   // --cve (verify: govulncheck vulnerability check)
+	cve                  bool   // --cve (verify: polyglot vulnerability check)
+	noCVE                bool   // --no-cve (verify: skip vulnerability check)
 	license              bool   // --license (verify: deterministic license classifier)
 	secrets              bool   // --secrets (verify: committed-secret history scan)
 	short                bool   // --short (verify: run the test step with `go test -short`; the default)

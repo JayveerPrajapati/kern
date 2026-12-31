@@ -3,6 +3,7 @@ package sandbox
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -80,6 +81,9 @@ func TestRunRestoresOnFailure(t *testing.T) {
 }
 
 func TestRunKeepsOnSuccess(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sh not available on PATH")
+	}
 	t.Setenv("KERN_ALLOW_UNISOLATED", "1") // fail-closed gate: opt into unisolated runs on hosts without netns (darwin)
 	root := t.TempDir()
 	_ = os.WriteFile(filepath.Join(root, "data.txt"), []byte("pristine"), 0o644)
@@ -246,6 +250,9 @@ func TestSnapshotSkipsLargeFiles(t *testing.T) {
 // BEFORE attempting rollback, and the change is left in place for the caller
 // to decide on.
 func TestRunWarnsOnModifiedSkippedFile(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sh not available on PATH")
+	}
 	t.Setenv("KERN_ALLOW_UNISOLATED", "1") // fail-closed gate: opt into unisolated runs on hosts without netns (darwin)
 	root := t.TempDir()
 	big := make([]byte, maxSnapshotBytes+1)
@@ -352,6 +359,9 @@ func TestRollbackRestoresSkippedFileFailsClearly(t *testing.T) {
 }
 
 func TestRunManifestCreatedModified(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sh not available on PATH")
+	}
 	t.Setenv("KERN_ALLOW_UNISOLATED", "1") // fail-closed gate: opt into unisolated runs on hosts without netns (darwin)
 	root := t.TempDir()
 	_ = os.WriteFile(filepath.Join(root, "a.go"), []byte("package a\n"), 0o644)
@@ -391,6 +401,9 @@ func TestRunManifestCreatedModified(t *testing.T) {
 }
 
 func TestRunManifestDeleted(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sh not available on PATH")
+	}
 	t.Setenv("KERN_ALLOW_UNISOLATED", "1") // fail-closed gate: opt into unisolated runs on hosts without netns (darwin)
 	root := t.TempDir()
 	_ = os.WriteFile(filepath.Join(root, "a.go"), []byte("package a\n"), 0o644)
@@ -416,6 +429,9 @@ func TestRunManifestDeleted(t *testing.T) {
 }
 
 func TestRunManifestOnFailureRollbackAudit(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sh not available on PATH")
+	}
 	t.Setenv("KERN_ALLOW_UNISOLATED", "1") // fail-closed gate: opt into unisolated runs on hosts without netns (darwin)
 	root := t.TempDir()
 	res := Run(context.Background(), root, "sh", []string{"-c", "echo x > c.go; exit 1"}, 10*time.Second)
@@ -437,6 +453,9 @@ func TestRunManifestOnFailureRollbackAudit(t *testing.T) {
 }
 
 func TestRunManifestEmptyWhenNoChanges(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sh not available on PATH")
+	}
 	t.Setenv("KERN_ALLOW_UNISOLATED", "1") // fail-closed gate: opt into unisolated runs on hosts without netns (darwin)
 	root := t.TempDir()
 	_ = os.WriteFile(filepath.Join(root, "a.go"), []byte("package a\n"), 0o644)

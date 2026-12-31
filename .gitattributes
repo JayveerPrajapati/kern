@@ -3,6 +3,9 @@
 *.ts text eol=lf
 *.js text eol=lf
 *.sh text eol=lf
+kern text eol=lf
+*.rs text eol=lf
+*.toml text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
 *.md text eol=lf

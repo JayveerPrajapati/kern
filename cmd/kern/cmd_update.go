@@ -110,12 +110,6 @@ func runUpdate(rest []string) {
 		fatalUsage("update: unexpected argument %q — usage: kern update [--dry-run] [--force] [--pin <tag>] [--channel <name>]", args[0])
 	}
 	goos := runtime.GOOS
-	// install.ps1's Get-Version resolves KERN_VERSION but has no channel
-	// machinery: refuse before any output or side effect rather than
-	// silently install latest (usage error, exit 2).
-	if goos == "windows" && f.channel != "" {
-		fatalUsage("update: --channel is not yet supported on Windows — use --pin <tag>")
-	}
 	// Hidden --preflight <tag> mode: decide (installed, tag) and exit
 	// 0=allow/no-op, 3=deny+reason, 2=usage. install.sh's cmd_upgrade calls
 	// this before downloading anything; it never touches the network.

@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -80,6 +81,10 @@ func trimNewline(b []byte) []byte {
 func (s *Server) Serve() error {
 	if s.sem == nil {
 		s.sem = make(chan struct{}, defaultConcurrency())
+	}
+	if s.sessCache != nil {
+		stopReaper := s.sessCache.StartReaper(context.Background(), 30*time.Second)
+		defer stopReaper()
 	}
 	var wg sync.WaitGroup
 	// EOF or a write error ends the server: drain in-flight tool calls

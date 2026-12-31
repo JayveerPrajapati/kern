@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -811,6 +812,9 @@ process.stdout.write(JSON.stringify(out));
 // idiom in the sq helper) applied before the host `$` transport, which
 // already quotes each interpolated value as one argument.
 func TestPluginShadowCommandForwardedVerbatim(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("harness invokes /bin/sh directly")
+	}
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skipf("node not found: %v — skipping governed-bash quoting check", err)
 	}

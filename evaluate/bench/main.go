@@ -26,6 +26,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -1173,7 +1174,7 @@ func main() {
 		top := ix.Search(q.query, 5)
 		ok := false
 		for _, r := range top {
-			if strings.Contains(r.Doc.Chunk.File, q.file) {
+			if strings.Contains(filepath.ToSlash(r.Doc.Chunk.File), q.file) {
 				ok = true
 				break
 			}

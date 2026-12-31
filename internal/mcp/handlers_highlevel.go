@@ -73,7 +73,12 @@ func (s *Server) handleVerify(ctx context.Context, id string, args map[string]an
 	h.Progress = func(pct int, msg string) {
 		s.progress(ctx, progressToken(ctx), "kern_verify", pct, msg)
 	}
-	return highlevel.Verify(ctx, h, args)
+	text, err := highlevel.Verify(ctx, h, args)
+	if err != nil {
+		return "", err
+	}
+	text = s.appendSemanticSnapshotDiff(ctx, resolveRoot(argString(args, "root")), text)
+	return text, nil
 }
 
 func (s *Server) handleIncident(ctx context.Context, args map[string]any) (string, error) {

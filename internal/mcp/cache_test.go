@@ -16,6 +16,7 @@ import (
 
 	"github.com/JayveerPrajapati/kern/internal/cache"
 	"github.com/JayveerPrajapati/kern/internal/index"
+	"github.com/JayveerPrajapati/kern/internal/project"
 )
 
 // cacheTestServer builds a server wired like the serveMany harness (unconfined
@@ -180,6 +181,7 @@ func TestToolCacheProvenanceNormalizerAbsorbsFooterAsymmetry(t *testing.T) {
 // so a regression re-introduces the replay and the stale text fails this
 // test.
 func TestD1LookupProbesFreshness(t *testing.T) {
+	t.Setenv("KERN_FRESHNESS_PROOF_CACHE_MS", "0")
 	root := t.TempDir()
 	write := func(name, body string) {
 		t.Helper()
@@ -188,6 +190,8 @@ func TestD1LookupProbesFreshness(t *testing.T) {
 		}
 	}
 	write("a.go", "package fixture\n\nfunc Target() string { return \"v1\" }\n")
+
+	defer project.SetFreshnessCooldownForTest(20 * time.Millisecond)()
 
 	s := cacheTestServer(t)
 	defer s.Close()
@@ -201,9 +205,8 @@ func TestD1LookupProbesFreshness(t *testing.T) {
 		t.Fatalf("first serve lacks v1: %q", contentText(r1))
 	}
 
-	// Sleep past the freshness cooldown so the probe re-arms (1s without a
-	// native watcher, 5s with one — sleep past the longer bound).
-	time.Sleep(5500 * time.Millisecond)
+	// Sleep past the overridden freshness cooldown so the probe re-arms.
+	time.Sleep(45 * time.Millisecond)
 
 	// Edit the tree. The D1 lookup must now probe, find the cached index
 	// stale, miss, and serve the rebuilt content — not the cached v1.
@@ -225,6 +228,7 @@ func TestD1LookupProbesFreshness(t *testing.T) {
 // entry and serves the rebuilt content. Before the memo, every burst caller
 // ran its own full probe concurrently.
 func TestD1LookupBurstAfterCooldownNoStaleReplay(t *testing.T) {
+	t.Setenv("KERN_FRESHNESS_PROOF_CACHE_MS", "0")
 	root := t.TempDir()
 	write := func(name, body string) {
 		t.Helper()
@@ -233,6 +237,8 @@ func TestD1LookupBurstAfterCooldownNoStaleReplay(t *testing.T) {
 		}
 	}
 	write("a.go", "package fixture\n\nfunc Target() string { return \"v1\" }\n")
+
+	defer project.SetFreshnessCooldownForTest(20 * time.Millisecond)()
 
 	s := cacheTestServer(t)
 	defer s.Close()
@@ -246,9 +252,8 @@ func TestD1LookupBurstAfterCooldownNoStaleReplay(t *testing.T) {
 		t.Fatalf("prime serve lacks v1: %q", contentText(r1))
 	}
 
-	// Sleep past the freshness cooldown so the probe re-arms (1s without a
-	// native watcher, 5s with one — sleep past the longer bound).
-	time.Sleep(5500 * time.Millisecond)
+	// Sleep past the overridden freshness cooldown so the probe re-arms.
+	time.Sleep(45 * time.Millisecond)
 
 	// Edit the tree, then fire the whole burst concurrently: every call
 	// lands after the cooldown expired, so the burst shares one probe.

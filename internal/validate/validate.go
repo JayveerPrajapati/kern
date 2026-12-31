@@ -117,6 +117,115 @@ func DetectKind(root, kind string) (*Command, error) {
 	return nil, fmt.Errorf("required tooling not found in PATH for %s", root)
 }
 
+// DetectAllKind inspects the project root and returns all available commands
+// of the given kind across every detected ecosystem. When changedFiles is
+// non-empty, only ecosystems matching those files are returned.
+func DetectAllKind(root, kind string, changedFiles ...string) ([]*Command, error) {
+	candidates := detectCandidates(root)
+	var ecoFilter map[string]bool
+	if len(changedFiles) > 0 {
+		ecoFilter = ecosystemsForFiles(changedFiles)
+	}
+	var out []*Command
+	var kindSeen, missingTool bool
+	for _, c := range candidates {
+		if kindOf(c) != kind {
+			continue
+		}
+		if len(ecoFilter) > 0 && !ecoFilter[ecosystemOf(c)] {
+			continue
+		}
+		kindSeen = true
+		if _, err := exec.LookPath(c.Cmd); err != nil {
+			if alt := alias(c.Cmd); alt != "" {
+				if _, err2 := exec.LookPath(alt); err2 == nil {
+					out = append(out, &Command{Name: c.Name, Cmd: alt, Args: c.Args, Kind: kind})
+					continue
+				}
+			}
+			missingTool = true
+			continue
+		}
+		out = append(out, &Command{Name: c.Name, Cmd: c.Cmd, Args: c.Args, Kind: kind})
+	}
+	if len(out) > 0 {
+		return out, nil
+	}
+	if len(candidates) == 0 {
+		return nil, fmt.Errorf("%w in %s", ErrNoProjectType, root)
+	}
+	if !kindSeen {
+		return nil, fmt.Errorf("%w (%s) in %s", ErrNoKindCommand, kind, root)
+	}
+	if missingTool {
+		return nil, fmt.Errorf("required tooling not found in PATH for %s", root)
+	}
+	return nil, fmt.Errorf("%w (%s) in %s", ErrNoKindCommand, kind, root)
+}
+
+func ecosystemOf(c *Command) string {
+	n := strings.ToLower(c.Name)
+	switch {
+	case strings.HasPrefix(n, "go "):
+		return "go"
+	case strings.HasPrefix(n, "maven "), strings.HasPrefix(n, "gradle "):
+		return "jvm"
+	case strings.HasPrefix(n, "cargo "):
+		return "rust"
+	case strings.HasPrefix(n, "npm "):
+		return "node"
+	case strings.HasPrefix(n, "python "), strings.HasPrefix(n, "pytest"), strings.HasPrefix(n, "ruff "):
+		return "python"
+	case strings.HasPrefix(n, "rake"), strings.HasPrefix(n, "ruby "):
+		return "ruby"
+	case strings.HasPrefix(n, "composer "), strings.HasPrefix(n, "php "):
+		return "php"
+	case strings.HasPrefix(n, "helm "):
+		return "helm"
+	default:
+		return "other"
+	}
+}
+
+func ecosystemsForFiles(files []string) map[string]bool {
+	out := map[string]bool{}
+	for _, f := range files {
+		ext := strings.ToLower(filepath.Ext(f))
+		base := strings.ToLower(filepath.Base(f))
+		switch ext {
+		case ".go":
+			out["go"] = true
+		case ".java", ".kt", ".kts", ".scala":
+			out["jvm"] = true
+		case ".rs":
+			out["rust"] = true
+		case ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs":
+			out["node"] = true
+		case ".py":
+			out["python"] = true
+		case ".rb":
+			out["ruby"] = true
+		case ".php":
+			out["php"] = true
+		}
+		switch base {
+		case "go.mod", "go.sum":
+			out["go"] = true
+		case "pom.xml", "build.gradle", "build.gradle.kts":
+			out["jvm"] = true
+		case "cargo.toml", "cargo.lock":
+			out["rust"] = true
+		case "package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml":
+			out["node"] = true
+		case "pyproject.toml", "requirements.txt", "setup.py", "pytest.ini":
+			out["python"] = true
+		case "chart.yaml":
+			out["helm"] = true
+		}
+	}
+	return out
+}
+
 // kindOf classifies a candidate by its name label: test-suite runners are
 // "test", static analyzers (vet/lint) are "lint", everything else compiles
 // or checks syntax and is "build".
@@ -125,7 +234,7 @@ func kindOf(c *Command) string {
 	switch {
 	case strings.Contains(n, "test"), strings.Contains(n, "pytest"), strings.Contains(n, "rake"):
 		return "test"
-	case strings.Contains(n, "vet"), strings.Contains(n, "lint"):
+	case strings.Contains(n, "vet"), strings.Contains(n, "lint"), strings.Contains(n, "clippy"), strings.Contains(n, "ruff"), strings.Contains(n, "eslint"):
 		return "lint"
 	default:
 		return "build"
@@ -159,27 +268,26 @@ func detectCandidates(root string) []*Command {
 		return len(ms) > 0
 	}
 
-	switch {
-	case has("go.mod"):
+	if has("go.mod") {
 		out = append(out,
 			&Command{Name: "go build", Cmd: "go", Args: []string{"build", "./..."}},
 			&Command{Name: "go test", Cmd: "go", Args: []string{"test", "./..."}},
 			&Command{Name: "go vet", Cmd: "go", Args: []string{"vet", "./..."}},
 		)
-	case has("pom.xml"):
+	}
+	if has("pom.xml") {
 		out = append(out,
 			&Command{Name: "maven test", Cmd: "mvn", Args: []string{"test", "-q"}},
 			&Command{Name: "maven compile", Cmd: "mvn", Args: []string{"compile", "-q"}},
 		)
-	case has("build.gradle", "build.gradle.kts"):
+	}
+	if has("build.gradle", "build.gradle.kts") {
 		out = append(out,
 			&Command{Name: "gradle build", Cmd: "gradle", Args: []string{"build", "-q"}},
 			&Command{Name: "gradle test", Cmd: "gradle", Args: []string{"test", "-q"}},
 		)
-	case nestedPom(root) != "" || nestedGradle(root) != "":
-		// Single-module Maven/Gradle project in a subdirectory (no root
-		// pom.xml/build.gradle). Use -f so mvn/gradle finds the build file
-		// without a reactor.
+	}
+	if !has("pom.xml") && !has("build.gradle", "build.gradle.kts") {
 		if p := nestedPom(root); p != "" {
 			out = append(out,
 				&Command{Name: "maven test", Cmd: "mvn", Args: []string{"-f", p, "test", "-q"}},
@@ -190,31 +298,33 @@ func detectCandidates(root string) []*Command {
 				&Command{Name: "gradle build", Cmd: "gradle", Args: []string{"-p", filepath.Dir(g), "build", "-q"}},
 			)
 		}
-	case has("Cargo.toml"):
+	}
+	if has("Cargo.toml") {
 		out = append(out,
 			&Command{Name: "cargo build", Cmd: "cargo", Args: []string{"build", "--locked"}},
 			&Command{Name: "cargo test", Cmd: "cargo", Args: []string{"test", "--no-run"}},
+			&Command{Name: "cargo clippy", Cmd: "cargo", Args: []string{"clippy", "-q"}},
 		)
-	case has("package.json"):
+	}
+	if has("package.json") {
 		out = append(out,
 			&Command{Name: "npm test", Cmd: "npm", Args: []string{"test", "--silent"}},
-			&Command{Name: "npm run lint", Cmd: "npm", Args: []string{"run", "lint", "--silent"}},
 		)
-		// The build step is the package.json "build" script. Without one
-		// there is nothing to build — the old `node --check index.js`
-		// fallback was a one-file syntax check that vacuously passed
-		// ("build: OK") for projects with no build step (6.1).
+		if pkgHasScript(root, "lint") {
+			out = append(out, &Command{Name: "npm run lint", Cmd: "npm", Args: []string{"run", "lint", "--silent"}})
+		}
 		if pkgHasScript(root, "build") {
 			out = append(out, &Command{Name: "npm run build", Cmd: "npm", Args: []string{"run", "build", "--silent"}})
 		}
-	case has("pyproject.toml", "pytest.ini", "setup.py", "setup.cfg", "requirements.txt"):
+	}
+	if has("pyproject.toml", "pytest.ini", "setup.py", "setup.cfg", "requirements.txt") {
 		out = append(out,
 			&Command{Name: "python py_compile", Cmd: "python", Args: []string{"-m", "compileall", "-q", root}},
 			&Command{Name: "pytest", Cmd: "python", Args: []string{"-m", "pytest", "-q"}},
+			&Command{Name: "ruff lint", Cmd: "ruff", Args: []string{"check", "."}},
 		)
-	case has("Gemfile", "Rakefile"):
-		// `ruby -c` with no file argument reads from stdin and blocks forever,
-		// so only offer the syntax check when a .rb file is present.
+	}
+	if has("Gemfile", "Rakefile") {
 		var rubyArgs []string
 		if rbs, _ := filepath.Glob(filepath.Join(root, "*.rb")); len(rbs) > 0 {
 			rubyArgs = []string{"-c", rbs[0]}
@@ -225,32 +335,28 @@ func detectCandidates(root string) []*Command {
 		if len(rubyArgs) > 0 {
 			out = append(out, &Command{Name: "ruby syntax check", Cmd: "ruby", Args: rubyArgs})
 		}
-	case has("composer.json"):
+	}
+	if has("composer.json") {
 		out = append(out,
 			&Command{Name: "composer test", Cmd: "composer", Args: []string{"test"}},
 			&Command{Name: "php lint", Cmd: "php", Args: []string{"-l", filepath.Join(root, "index.php")}},
 		)
-	case has("Makefile", "makefile"):
+	}
+	if has("Makefile", "makefile") {
 		out = append(out,
 			&Command{Name: "make test", Cmd: "make", Args: []string{"test"}},
 		)
-		// A "build" target is optional: `make build` on a Makefile without
-		// one fails ("No rule to make target") — a false FAIL for an absent
-		// step (6.1).
 		if makefileHasTarget(root, "build") {
 			out = append(out, &Command{Name: "make build", Cmd: "make", Args: []string{"build"}})
 		}
-	case has("Chart.yaml") || glob("*/Chart.yaml"):
-		// Helm chart repo: lint each chart directory containing Chart.yaml.
+	}
+	if has("Chart.yaml") || glob("*/Chart.yaml") {
 		chartDirs := helmChartDirs(root)
 		for _, d := range chartDirs {
 			out = append(out, &Command{Name: "helm lint " + d, Cmd: "helm", Args: []string{"lint", d}})
 		}
-	case glob("*.go"):
-		// No go.mod: `go vet ./...` is invalid outside a module ("pattern
-		// ./...: directory prefix . does not contain main module"), so the
-		// no-module vet form targets the explicit root-level files instead —
-		// `go vet <file>...` runs without a module (F1).
+	}
+	if !has("go.mod") && glob("*.go") {
 		vetArgs := []string{"vet"}
 		if fs, _ := filepath.Glob(filepath.Join(root, "*.go")); len(fs) > 0 {
 			for _, f := range fs {
@@ -260,14 +366,18 @@ func detectCandidates(root string) []*Command {
 			vetArgs = append(vetArgs, "./...")
 		}
 		out = append(out, &Command{Name: "go vet (no module)", Cmd: "go", Args: vetArgs})
-	case glob("*.py"):
-		out = append(out, &Command{Name: "python py_compile", Cmd: "python", Args: []string{"-m", "compileall", "-q", root}})
-	case glob("*.js"), glob("*.ts"):
-		out = append(out, &Command{Name: "node syntax check", Cmd: "node", Args: []string{"--check"}})
-	case hasFilesRecursive(root, ".py"):
-		out = append(out, &Command{Name: "python py_compile", Cmd: "python", Args: []string{"-m", "compileall", "-q", root}})
-	case hasFilesRecursive(root, ".js"):
-		out = append(out, &Command{Name: "node syntax check", Cmd: "node", Args: []string{"--check"}})
+	}
+	if len(out) == 0 {
+		switch {
+		case glob("*.py"):
+			out = append(out, &Command{Name: "python py_compile", Cmd: "python", Args: []string{"-m", "compileall", "-q", root}})
+		case glob("*.js"), glob("*.ts"):
+			out = append(out, &Command{Name: "node syntax check", Cmd: "node", Args: []string{"--check"}})
+		case hasFilesRecursive(root, ".py"):
+			out = append(out, &Command{Name: "python py_compile", Cmd: "python", Args: []string{"-m", "compileall", "-q", root}})
+		case hasFilesRecursive(root, ".js"):
+			out = append(out, &Command{Name: "node syntax check", Cmd: "node", Args: []string{"--check"}})
+		}
 	}
 	return out
 }

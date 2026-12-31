@@ -14,7 +14,9 @@ import (
 // ~/.codex/config.toml, and that a second call is idempotent (no duplicate
 // [features] table, no duplicate codex_hooks line).
 func TestWireCodexEnablesHooksFeature(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	homeDir := t.TempDir()
+	t.Setenv("HOME", homeDir)
+	t.Setenv("USERPROFILE", homeDir)
 
 	first := wireCodex("kern-mcp")
 	if !first.Installed {
@@ -62,6 +64,7 @@ func TestWireCodexEnablesHooksFeature(t *testing.T) {
 func TestWireCodexInsertsIntoExistingFeatures(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	path := filepath.Join(home, ".codex", "config.toml")
 	existing := "model = \"gpt-5\"\n[features]\noutput_style = \"full\"\n"
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -114,6 +117,7 @@ func TestWireCodexInsertsIntoExistingFeatures(t *testing.T) {
 func TestWireGlobalPlugin(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 
 	asset, err := PluginAsset()
@@ -182,7 +186,9 @@ func TestWireGlobalPlugin(t *testing.T) {
 // TestCheckReportsGlobalPluginPaths verifies that Check reports a status entry
 // for every global opencode plugin path.
 func TestCheckReportsGlobalPluginPaths(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	homeDir := t.TempDir()
+	t.Setenv("HOME", homeDir)
+	t.Setenv("USERPROFILE", homeDir)
 	root := t.TempDir()
 
 	statuses := Check(root)

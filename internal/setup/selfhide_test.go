@@ -111,10 +111,11 @@ func TestGeneratedBlockMatchesRepoCuratedSection(t *testing.T) {
 	if start < 0 || end < start {
 		t.Fatalf("repo .gitignore has no complete kern generated section")
 	}
-	curated := strings.TrimSpace(string(b)[start : end+len(closeMarker)])
+	norm := func(s string) string { return strings.ReplaceAll(s, "\r\n", "\n") }
+	curated := strings.TrimSpace(norm(string(b)[start : end+len(closeMarker)]))
 
 	// The generated block for a repo whose .gitignore holds nothing else
-	// must be byte-identical to that curated section.
+	// must be byte-identical (line-ending normalized) to that curated section.
 	fresh := t.TempDir()
 	res := gitblocks.GitignoreGenerated(fresh)
 	if !res.Installed {
@@ -124,7 +125,7 @@ func TestGeneratedBlockMatchesRepoCuratedSection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.TrimSpace(string(got)) != curated {
+	if strings.TrimSpace(norm(string(got))) != curated {
 		t.Errorf("generator block and repo curated section diverged.\n--- generator ---\n%s\n--- repo curated ---\n%s", got, curated)
 	}
 }

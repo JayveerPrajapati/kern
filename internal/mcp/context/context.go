@@ -7,15 +7,19 @@ package context
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/JayveerPrajapati/kern/internal/accel"
 	"github.com/JayveerPrajapati/kern/internal/brief"
 	"github.com/JayveerPrajapati/kern/internal/clip"
 	"github.com/JayveerPrajapati/kern/internal/code"
@@ -107,34 +111,93 @@ func Compact(ctx context.Context, h Hooks, args map[string]any) (string, error) 
 // buddyWarmWG.Wait before tearing the root down — a warm that races its
 // root's removal leaves the persist path writing into a half-deleted tree
 // (sqlite disk-I/O error + a JSON-cache fallback that recreates .kern).
-var buddyWarmWG sync.WaitGroup
+type buddyCacheEntry struct {
+	stamp    string
+	digest   string
+	lastUsed time.Time
+}
+
+const maxBuddyCacheEntries = 8
+
+var (
+	buddyWarmWG     sync.WaitGroup
+	buddyCacheMu    sync.RWMutex
+	buddyCacheStore = map[string]buddyCacheEntry{}
+)
 
 // BuddyWarmWait blocks until all background index warms initiated by Buddy have completed.
 func BuddyWarmWait() {
 	buddyWarmWG.Wait()
 }
 
-// clipReflect bounds and sanitizes a value echoed into an operator-facing
-// stderr line (NIT#33 payload-reflection hygiene; no execution path
-// exists). Delegates to index.ClipReflect, which the buddy digest header
-// and the index persist-fallback line share (LOW-8: every site that
-// reflects an operator-supplied root clips).
 func clipReflect(s string, max int) string {
 	return clip.ClipReflect(s, max)
 }
 
-// Buddy builds a session digest for the root (index warm-up happens in the
-// background so later calls render the fast path). no_memory skips the
-// digest's "Project memory" and "Recent session activity" sections — for
-// subagent lanes that already carry session context.
+func buddyTreeStamp(root string) string {
+	h := sha256.New()
+	for _, rel := range []string{
+		filepath.Join(".git", "HEAD"),
+		filepath.Join(".git", "index"),
+		filepath.Join(".kern", "index.sqlite"),
+		filepath.Join(".kern", "config.json"),
+	} {
+		p := filepath.Join(root, rel)
+		if info, err := os.Stat(p); err == nil {
+			h.Write([]byte(rel))
+			h.Write([]byte(strconv.FormatInt(info.ModTime().UnixNano(), 10)))
+			h.Write([]byte(strconv.FormatInt(info.Size(), 10)))
+		}
+	}
+	if accel.Enabled() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		if files, err := accel.DirtyFiles(ctx, root, 0, nil); err == nil {
+			h.Write([]byte("df:" + strconv.Itoa(len(files))))
+		}
+		cancel()
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// Buddy builds a session digest for the root (index warm-up happens after
+// building when missing/stale so there is zero SQLite contention). no_memory
+// skips the digest's "Project memory" and "Recent session activity" sections.
 func Buddy(ctx context.Context, args map[string]any) (string, error) {
+	start := time.Now()
 	root := mcpargs.ArgString(args, "root")
 	if root == "" {
 		cwd, _ := os.Getwd()
 		root = cwd
 	}
-	// Warm the index in the background only when missing or stale so warm
-	// calls do not contend with BuildWithOptions on disk/SQLite I/O.
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		absRoot = root
+	}
+	noMem := mcpargs.ArgBool(args, "no_memory")
+	cacheKey := fmt.Sprintf("%s\x00%t", filepath.Clean(absRoot), noMem)
+	stamp := buddyTreeStamp(absRoot)
+
+	if os.Getenv("KERN_BUDDY_NO_CACHE") != "1" {
+		buddyCacheMu.Lock()
+		ent, ok := buddyCacheStore[cacheKey]
+		if ok && ent.stamp == stamp && ent.digest != "" {
+			ent.lastUsed = time.Now()
+			buddyCacheStore[cacheKey] = ent
+			buddyCacheMu.Unlock()
+			return ent.digest + fmt.Sprintf("\ntimings: cache_hit=%s", time.Since(start).Round(time.Millisecond)), nil
+		}
+		buddyCacheMu.Unlock()
+	}
+
+	buildStart := time.Now()
+	out, err := brief.BuildWithOptions(root, brief.Options{NoMemory: noMem})
+	if err != nil {
+		return "", err
+	}
+	buildDur := time.Since(buildStart).Round(time.Millisecond)
+
+	// Warm in the background only AFTER BuildWithOptions finishes so we never
+	// contend with BuildWithOptions on SQLite/disk I/O.
 	if ix, ierr := index.Load(root); ierr != nil || ix == nil || ix.Stale() {
 		buddyWarmWG.Add(1)
 		go func() {
@@ -144,11 +207,25 @@ func Buddy(ctx context.Context, args map[string]any) (string, error) {
 			}
 		}()
 	}
-	out, err := brief.BuildWithOptions(root, brief.Options{NoMemory: mcpargs.ArgBool(args, "no_memory")})
-	if err != nil {
-		return "", err
+
+	buddyCacheMu.Lock()
+	if _, exists := buddyCacheStore[cacheKey]; !exists && len(buddyCacheStore) >= maxBuddyCacheEntries {
+		var oldestKey string
+		var oldestTime time.Time
+		for k, v := range buddyCacheStore {
+			if oldestKey == "" || v.lastUsed.Before(oldestTime) {
+				oldestKey = k
+				oldestTime = v.lastUsed
+			}
+		}
+		if oldestKey != "" {
+			delete(buddyCacheStore, oldestKey)
+		}
 	}
-	return out, nil
+	buddyCacheStore[cacheKey] = buddyCacheEntry{stamp: buddyTreeStamp(absRoot), digest: out, lastUsed: time.Now()}
+	buddyCacheMu.Unlock()
+
+	return out + fmt.Sprintf("\ntimings: total=%s build=%s", time.Since(start).Round(time.Millisecond), buildDur), nil
 }
 
 // Onboard registers the root in the repo registry, refreshes its index and

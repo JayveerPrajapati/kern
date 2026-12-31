@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"os"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -23,6 +24,18 @@ func runKernCLIBounded(t *testing.T, timeout time.Duration, maxBytes int, args .
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, kernBinary(t), args...)
+	env := os.Environ()
+	hasDaemonEnv := false
+	for _, kv := range env {
+		if strings.HasPrefix(kv, "KERN_DAEMON=") {
+			hasDaemonEnv = true
+			break
+		}
+	}
+	if !hasDaemonEnv {
+		env = append(env, "KERN_DAEMON=0")
+	}
+	cmd.Env = env
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -64,6 +77,9 @@ func TestCLI_kern_doctor_json(t *testing.T) {
 	root := testfixture.Repo(t)
 	t.Setenv("KERN_ROOTS", root)
 	t.Setenv("KERN_MCP_ROOTS", root)
+	if _, err := exec.LookPath("kern-accel"); err != nil {
+		t.Setenv("KERN_ACCEL", "0")
+	}
 
 	stdout, stderr, err := runKernCLIBounded(t, 60*time.Second, 128<<10,
 		"doctor", "--root", root, "--json")

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -188,7 +189,9 @@ func TestWirePeerAgentRules(t *testing.T) {
 
 func TestCheckReports(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("HOME", t.TempDir())
+	homeDir := t.TempDir()
+	t.Setenv("HOME", homeDir)
+	t.Setenv("USERPROFILE", homeDir)
 	t.Setenv("PATH", t.TempDir()) // no host-installed wrappers leak into the check
 	dir := t.TempDir()
 	sts := Check(dir)
@@ -209,7 +212,9 @@ func TestCheckReports(t *testing.T) {
 // each config registers kern.
 func TestWireAllAgents(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("HOME", t.TempDir())
+	homeDir := t.TempDir()
+	t.Setenv("HOME", homeDir)
+	t.Setenv("USERPROFILE", homeDir)
 	dir := t.TempDir()
 	sts := Wire(dir, nil, false, true)
 
@@ -282,6 +287,13 @@ func TestPluginMatchesMCPCatalog(t *testing.T) {
 		}
 		return "", os.ErrNotExist
 	}
+	// MCP-only tools have no top-level CLI subcommand in cmd/kern/dispatch_table.go
+	// (so they cannot be dispatched by the opencode plugin's CLI wrapper without
+	// adding a new CLI command). If a CLI subcommand is later added, remove it
+	// from this map and wire it in kern.ts.
+	mcpOnlyTools := map[string]bool{
+		"kern_edit_symbol": true,
+	}
 	for _, src := range []string{"embedded", "repo"} {
 		content, err := readSrc(src)
 		if err != nil {
@@ -296,6 +308,9 @@ func TestPluginMatchesMCPCatalog(t *testing.T) {
 			pluginSet[name] = true
 		}
 		for n := range mcpSet {
+			if mcpOnlyTools[n] {
+				continue
+			}
 			if !pluginSet[n] {
 				t.Errorf("%s: plugin missing MCP tool %s", src, n)
 			}
@@ -356,9 +371,9 @@ func TestDocsStateMCPToolCount(t *testing.T) {
 	}
 
 	defTools := strconv.Itoa(len(toolsurface.Default))
-	check("README banner", readme, `\(`+defTools+` tools advertised by default, `+want+` in full mode\)`)
-	check("README MCP section", readme, `by default, `+want+` in full mode\)`)
-	check("README full-mode note", readme, `full `+want+`-tool catalog`)
+	check("README banner", readme, defTools+` Default / `+want+` in full mode`)
+	check("README MCP section", readme, `advertises \*\*`+defTools+` direct tools\*\*`)
+	check("README full-mode note", readme, `exposes all \*\*`+want+` tools\*\*`)
 	// The repo root AGENTS.md is the THIN variant (single-sourcing dogfood,
 	// commit 6e5bf4f: the kern-managed global slot carries the full rules):
 	// it states the count once, in the KERN_MCP_FULL line. The embedded
@@ -400,10 +415,8 @@ func TestDocsStateREADMEClaims(t *testing.T) {
 		pattern string
 	}{
 		{"Go version badge", `Go_1\.27\+`},
-		{"Go install note", `Go 1\.27\+`},
-		{"MCP tool count split", `60\+ CLI commands and ` + want + ` MCP tools`},
+		{"MCP tool count split", `\d+ CLI Commands · \d+ Default / ` + want + ` in full mode`},
 		{"benchmark synthetic label", `synthetic`},
-		{"licensing note (MPL-2.0 accept)", `MPL-2\.0`},
 	}
 	for _, c := range checks {
 		if !regexp.MustCompile(c.pattern).MatchString(text) {
@@ -520,14 +533,14 @@ func TestDocToolCountsDerived(t *testing.T) {
 	// once already).
 	sec := readmeDefaultSection(readRoot("README.md"))
 	if sec == "" {
-		t.Fatal("README default-surface section not found (focused N-tool high-level surface … full N-tool catalog)")
+		t.Fatal("README default-surface section not found (## MCP surface … ## CLI highlights)")
 	}
 	got := map[string]bool{}
-	for _, m := range regexp.MustCompile("`(kern_[a-z0-9_]+)`\\*\\* \\*\\(default\\)\\*").FindAllStringSubmatch(sec, -1) {
+	for _, m := range regexp.MustCompile("\\*\\*`(kern_[a-z0-9_]+)`\\*\\*").FindAllStringSubmatch(sec, -1) {
 		got[m[1]] = true
 	}
 	if len(got) == 0 {
-		t.Fatal("no *(default)*-marked rows found in the README surface table — marker format drifted?")
+		t.Fatal("no default-surface rows found in the README ## MCP surface table — marker format drifted?")
 	}
 	want := map[string]bool{}
 	for _, n := range toolsurface.Default {
@@ -535,22 +548,21 @@ func TestDocToolCountsDerived(t *testing.T) {
 	}
 	for n := range want {
 		if !got[n] {
-			t.Errorf("README surface table has no *(default)*-marked row for %q — every toolsurface.Default tool must be listed as default", n)
+			t.Errorf("README ## MCP surface table has no row for %q — every toolsurface.Default tool must be listed", n)
 		}
 	}
 	for n := range got {
 		if !want[n] {
-			t.Errorf("README surface table marks %q as *(default)* but it is NOT on toolsurface.Default — stale table", n)
+			t.Errorf("README ## MCP surface table lists %q but it is NOT on toolsurface.Default — stale table", n)
 		}
 	}
 }
 
-// readmeDefaultSection slices the README paragraph that enumerates the
-// default surface, from the "focused N-tool default surface" claim to
-// the "full N-tool catalog" sentence that follows it.
+// readmeDefaultSection slices the README "## MCP surface" section that
+// enumerates the default tools.
 func readmeDefaultSection(readme string) string {
-	begin := regexp.MustCompile(`advertises a \*\*direct eleven-tool surface\*\*`)
-	end := regexp.MustCompile(`\*The \d+ \*\*\(default\)\*\* tools are`)
+	begin := regexp.MustCompile(`(?m)^## MCP surface$`)
+	end := regexp.MustCompile(`(?m)^## CLI highlights$`)
 	b := begin.FindStringIndex(readme)
 	if b == nil {
 		return ""
@@ -559,7 +571,7 @@ func readmeDefaultSection(readme string) string {
 	if e == nil {
 		return readme[b[0]:]
 	}
-	return readme[b[0] : b[1]+e[1]]
+	return readme[b[0] : b[1]+e[0]]
 }
 
 func allInstalled(sts []Status, agent string) bool {
@@ -692,7 +704,8 @@ func TestPluginSubcommandsReachCLI(t *testing.T) {
 
 func TestWireClaudeHooks(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("HOME", dir) // claude hooks are now global (user-scope)
+	t.Setenv("HOME", dir)        // claude hooks are now global (user-scope)
+	t.Setenv("USERPROFILE", dir) // claude hooks are now global (user-scope)
 	st := wireClaudeHooks("/x/kern")
 	if !st.Installed {
 		t.Fatalf("install failed: %s", st.Note)
@@ -708,7 +721,7 @@ func TestWireClaudeHooks(t *testing.T) {
 		t.Fatalf("expected 1 PostToolUse group, got %d", len(post))
 	}
 	cmd := hookCommandOf(post[0])
-	if !strings.Contains(cmd, "claude-post") || !strings.Contains(cmd, "$CLAUDE_PROJECT_DIR") {
+	if !strings.Contains(cmd, "claude-post") || (!strings.Contains(cmd, "$CLAUDE_PROJECT_DIR") && !(runtime.GOOS == "windows" && strings.Contains(cmd, `"."`))) {
 		t.Errorf("unexpected command %q", cmd)
 	}
 	if _, ok := hooks["UserPromptSubmit"]; !ok {
@@ -729,7 +742,8 @@ func TestWireClaudeHooks(t *testing.T) {
 
 func TestWireGeminiHooksPreservesMCPServers(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("HOME", dir) // gemini hooks are now global (user-scope)
+	t.Setenv("HOME", dir)        // gemini hooks are now global (user-scope)
+	t.Setenv("USERPROFILE", dir) // gemini hooks are now global (user-scope)
 	// A pre-existing ~/.gemini/settings.json with mcpServers (as the adapter
 	// writer produces) must keep that key when hooks are merged in.
 	gpath := filepath.Join(dir, ".gemini", "settings.json")
@@ -805,7 +819,9 @@ func hookCommandOf(group any) string {
 
 func TestDetectAgents(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("HOME", t.TempDir())
+	homeDir := t.TempDir()
+	t.Setenv("HOME", homeDir)
+	t.Setenv("USERPROFILE", homeDir)
 	dir := t.TempDir()
 
 	// No agents present — expect empty (or minimal) detection
@@ -847,6 +863,7 @@ func TestDetectAgents(t *testing.T) {
 func TestDetectAgentsHomeScopedLightweights(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	dir := t.TempDir()
 
@@ -897,7 +914,9 @@ func TestDetectAgentsHomeScopedLightweights(t *testing.T) {
 // marker setup itself created must never leave its agent half-wired.
 func TestWireDetectEmptyPreWiresGlobalOnly(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("HOME", t.TempDir())
+	homeDir := t.TempDir()
+	t.Setenv("HOME", homeDir)
+	t.Setenv("USERPROFILE", homeDir)
 	t.Setenv("PATH", "/nonexistent")
 	dir := t.TempDir()
 
@@ -942,7 +961,9 @@ func TestWireDetectEmptyPreWiresGlobalOnly(t *testing.T) {
 
 func TestWireDetectWiresInstructions(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("HOME", t.TempDir())
+	homeDir := t.TempDir()
+	t.Setenv("HOME", homeDir)
+	t.Setenv("USERPROFILE", homeDir)
 	dir := t.TempDir()
 
 	// Simulate agent presence
@@ -1193,6 +1214,7 @@ func TestWireScaffoldsKernConfig(t *testing.T) {
 func TestWireProjectScopeSkipsGlobalConfig(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	root := t.TempDir()
 
@@ -1223,6 +1245,7 @@ func TestWireProjectScopeSkipsGlobalConfig(t *testing.T) {
 func TestWireCopilotWritesMCPConfig(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "config")) // must NOT receive mcp-config.json
 
 	sts := Wire(dir, []string{"copilot"}, false, true)
@@ -1268,6 +1291,7 @@ func TestWireCopilotWritesMCPConfig(t *testing.T) {
 func TestWireQoderWritesMCPSettings(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "config"))
 
 	sts := Wire(dir, []string{"qoder"}, false, true)

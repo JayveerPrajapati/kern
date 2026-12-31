@@ -16,7 +16,7 @@ RELEASE_LDFLAGS := -s -w -X main.version=$(VERSION) -X github.com/JayveerPrajapa
 # separator that install.sh greps for when verifying a download.
 SHA256SUM := $(shell command -v sha256sum >/dev/null 2>&1 && echo sha256sum || echo "shasum -a 256")
 
-.PHONY: all build build-purego test test-short test-fresh test-touched test-race vet lint bench bench-gate cover cover-floor cover-risky docs-drift check verify check-launcher verify-launcher install install-purego hooks plugin-sync plugin-check release-manifest pre-release release dist release-smoke mcpb clean clean-artifacts help
+.PHONY: all build build-accel build-purego test test-short test-fresh test-touched test-race vet lint bench bench-gate cover cover-floor cover-risky docs-drift check verify check-launcher verify-launcher install install-purego hooks plugin-sync plugin-check release-manifest pre-release release dist release-smoke mcpb clean clean-artifacts help
 
 all: build
 
@@ -34,15 +34,32 @@ check verify: pre-release
 # grammar bindings compile C sources via `import "C"`). CGO_ENABLED=1 is
 # explicit so the default stays deterministic on machines where CGO would
 # otherwise be auto-disabled.
-build:
+build: build-accel
 	mkdir -p $(BIN)
 	CGO_ENABLED=1 go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN)/kern ./cmd/kern
 	CGO_ENABLED=1 go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN)/kern-mcp ./cmd/kern-mcp
 
+build-accel:
+	@mkdir -p $(BIN)
+	@if [ "$${KERN_ACCEL:-1}" = "0" ]; then \
+		echo "note: KERN_ACCEL=0; skipping required kern-accel build"; \
+	elif command -v cargo >/dev/null 2>&1 && [ -f rust/kern-accel/Cargo.toml ]; then \
+		cargo build --release --manifest-path rust/kern-accel/Cargo.toml; \
+		if [ -f rust/kern-accel/target/release/kern-accel.exe ]; then \
+			cp rust/kern-accel/target/release/kern-accel.exe $(BIN)/kern-accel.exe; \
+		elif [ -f rust/kern-accel/target/release/kern-accel ]; then \
+			cp rust/kern-accel/target/release/kern-accel $(BIN)/kern-accel; \
+		else \
+			echo "error: cargo build succeeded but kern-accel binary was not found"; exit 1; \
+		fi; \
+	else \
+		echo "error: cargo not found — kern-accel is required (install Rust or set KERN_ACCEL=0 to bypass)"; exit 1; \
+	fi
+
 # build-purego is the documented pure-Go opt-out: -tags notreesitter swaps
 # the tree-sitter grammars for regex-heuristic extraction, so no C toolchain
 # is needed. Release tarballs are built this way (see `release` below).
-build-purego:
+build-purego: build-accel
 	mkdir -p $(BIN)
 	CGO_ENABLED=0 go build -tags notreesitter $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN)/kern ./cmd/kern
 	CGO_ENABLED=0 go build -tags notreesitter $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN)/kern-mcp ./cmd/kern-mcp
@@ -170,23 +187,37 @@ check-launcher: build verify-launcher
 install: build verify-launcher
 	mkdir -p $${HOME}/.local/bin
 	install -m 755 $(BIN)/kern $(BIN)/kern-mcp $${HOME}/.local/bin/
+	@if [ -f $(BIN)/kern-accel ]; then install -m 755 $(BIN)/kern-accel $${HOME}/.local/bin/; \
+	elif [ -f $(BIN)/kern-accel.exe ]; then install -m 755 $(BIN)/kern-accel.exe $${HOME}/.local/bin/; \
+	elif [ "$${KERN_ACCEL:-1}" = "0" ]; then echo "note: KERN_ACCEL=0; skipping kern-accel install"; \
+	else echo "error: $(BIN)/kern-accel missing — required sidecar (set KERN_ACCEL=0 to bypass)"; exit 1; fi
 # macOS Gatekeeper SIGKILLs adhoc-signed binaries carrying the
 # com.apple.provenance xattr on first launch (exit 137, empty output).
 # Re-sign after copy and strip both quarantine and provenance xattrs so
 # agents can launch kern-mcp without a Gatekeeper kill.
 ifeq ($(shell uname -s),Darwin)
 	codesign --force --sign - $${HOME}/.local/bin/kern $${HOME}/.local/bin/kern-mcp 2>/dev/null || true
+	[ -f $${HOME}/.local/bin/kern-accel ] && codesign --force --sign - $${HOME}/.local/bin/kern-accel 2>/dev/null || true
 	xattr -dr com.apple.quarantine $${HOME}/.local/bin/kern $${HOME}/.local/bin/kern-mcp 2>/dev/null || true
 	xattr -dr com.apple.provenance $${HOME}/.local/bin/kern $${HOME}/.local/bin/kern-mcp 2>/dev/null || true
+	[ -f $${HOME}/.local/bin/kern-accel ] && xattr -dr com.apple.quarantine $${HOME}/.local/bin/kern-accel 2>/dev/null || true
+	[ -f $${HOME}/.local/bin/kern-accel ] && xattr -dr com.apple.provenance $${HOME}/.local/bin/kern-accel 2>/dev/null || true
 endif
 
 install-purego: build-purego verify-launcher
 	mkdir -p $${HOME}/.local/bin
 	install -m 755 $(BIN)/kern $(BIN)/kern-mcp $${HOME}/.local/bin/
+	@if [ -f $(BIN)/kern-accel ]; then install -m 755 $(BIN)/kern-accel $${HOME}/.local/bin/; \
+	elif [ -f $(BIN)/kern-accel.exe ]; then install -m 755 $(BIN)/kern-accel.exe $${HOME}/.local/bin/; \
+	elif [ "$${KERN_ACCEL:-1}" = "0" ]; then echo "note: KERN_ACCEL=0; skipping kern-accel install"; \
+	else echo "error: $(BIN)/kern-accel missing — required sidecar (set KERN_ACCEL=0 to bypass)"; exit 1; fi
 ifeq ($(shell uname -s),Darwin)
 	codesign --force --sign - $${HOME}/.local/bin/kern $${HOME}/.local/bin/kern-mcp 2>/dev/null || true
+	[ -f $${HOME}/.local/bin/kern-accel ] && codesign --force --sign - $${HOME}/.local/bin/kern-accel 2>/dev/null || true
 	xattr -dr com.apple.quarantine $${HOME}/.local/bin/kern $${HOME}/.local/bin/kern-mcp 2>/dev/null || true
 	xattr -dr com.apple.provenance $${HOME}/.local/bin/kern $${HOME}/.local/bin/kern-mcp 2>/dev/null || true
+	[ -f $${HOME}/.local/bin/kern-accel ] && xattr -dr com.apple.quarantine $${HOME}/.local/bin/kern-accel 2>/dev/null || true
+	[ -f $${HOME}/.local/bin/kern-accel ] && xattr -dr com.apple.provenance $${HOME}/.local/bin/kern-accel 2>/dev/null || true
 endif
 
 # opencode hooks: MCP server + config + auto-discovered plugin + agent rules.

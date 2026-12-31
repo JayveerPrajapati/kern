@@ -38,6 +38,9 @@ type Hooks struct {
 func confinePath(root, candidate string) (string, error) {
 	root = rootpkg.ResolveRoot(root)
 	cand := candidate
+	if strings.HasPrefix(cand, "/") && !filepath.IsAbs(cand) {
+		return "", fmt.Errorf("path %q escapes project root %s", candidate, root)
+	}
 	if !filepath.IsAbs(cand) {
 		cand = filepath.Join(root, cand)
 	}

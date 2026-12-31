@@ -106,7 +106,7 @@ var goldenUsageFlags = map[string][]string{
 
 	"docs": {"--limit", "--root", "--semantic"},
 
-	"doctor": {"--arch-drift", "--fix", "--headroom-gate", "--calibration", "--json", "--root"},
+	"doctor": {"--fix", "--arch-drift", "--headroom-gate", "--calibration", "--json", "--root"},
 
 	"evidence": {"--full-state", "--restore", "--root", "--out", "--agent-id", "--task", "--sign", "--file", "--url", "--expect-fingerprint"},
 
@@ -197,7 +197,7 @@ var goldenUsageFlags = map[string][]string{
 	"update":    {"--dry-run", "--force", "--pin", "--channel"},
 	"uninstall": {"--prefix-only", "--project-only", "--machine", "--agents", "--dry-run", "--yes"},
 
-	"verify": {"--cve", "--license", "--secrets", "--command", "--output", "--anchor", "--changed", "--types", "--short", "--fast", "--changed-since", "--staged", "--timeout", "--full", "--eval", "--json", "--root", "--scan", "--skill", "--verify-pipeline", "--verify-silent", "--verify-token-reduction"},
+	"verify": {"--cve", "--license", "--secrets", "--command", "--output", "--anchor", "--changed", "--types", "--short", "--fast", "--changed-since", "--staged", "--timeout", "--full", "--no-cve", "--eval", "--json", "--root", "--scan", "--skill", "--verify-pipeline", "--verify-silent", "--verify-token-reduction"},
 
 	"why": {"--json", "--min-confidence", "--root", "--etag", "--mode"},
 }
@@ -260,6 +260,7 @@ var handlerReadUsageFlags = map[string]string{
 	"--output":             "verify: runVerifyCommand → internal/verifycmd command-mode output slice (summary|failures|tail:N|lines:A-B|full)",
 	"--path":               "search: internal/graphcli parseFlags (scope ranked symbols to a repo-relative file/dir; the served scoped-grep path)",
 	"--probe":              "agents: runAgents strips before parseFlags",
+	"--scip":               "index: internal/graphcli scip.go Binding \"scip\" (merge compiler-accurate SCIP index)",
 	"--staged":             "verify: internal/verifycmd parseVerifyFlags (staged-package scope, the pre-commit hook tier)",
 	"--tail":               "audit: internal/approvalcli parseFlags (alias for --limit; the N most recent audit entries)",
 	"--test":               "apply: parseApplyFlags in cmd_apply.go (scoped go test on modified packages after the build gate)",

@@ -86,6 +86,11 @@ func (s *Server) gateSourceRead(ctx context.Context, args map[string]any) error 
 		}
 		syms := ix.SymbolsByFile[rel]
 		if len(syms) == 0 {
+			if alt := filepath.FromSlash(rel); alt != rel {
+				syms = ix.SymbolsByFile[alt]
+			}
+		}
+		if len(syms) == 0 {
 			continue // non-code / unindexed: never governed
 		}
 		allowed := false

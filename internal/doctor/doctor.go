@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/JayveerPrajapati/kern/internal/accel"
 	"github.com/JayveerPrajapati/kern/internal/auditdiag"
 	"github.com/JayveerPrajapati/kern/internal/cache"
 	"github.com/JayveerPrajapati/kern/internal/daemon"
@@ -55,6 +56,7 @@ func Run(root string) []Finding {
 	out = append(out, checkRepoLauncher(root))
 	out = append(out, checkCapabilities())
 	out = append(out, checkPath())
+	out = append(out, checkAccel())
 	out = append(out, checkExec(setup.Bin()))
 	out = append(out, checkNetworkIsolation())
 	out = append(out, checkEnv())
@@ -63,6 +65,7 @@ func Run(root string) []Finding {
 	}
 	out = append(out, checkGuardTelemetry())
 	out = append(out, checkConfig(root))
+	out = append(out, checkConfigHygiene(root))
 	out = append(out, checkProjectManagement(root))
 	out = append(out, checkCache())
 	out = append(out, checkSandboxes(root))
@@ -187,6 +190,49 @@ func checkPath() Finding {
 		return Finding{Check: "kern-mcp", Level: "ok", Detail: p + " (via PATH)"}
 	}
 	return Finding{Check: "kern-mcp", Level: "warn", Detail: bin + " missing — agents may not find it"}
+}
+
+func checkAccel() Finding {
+	if os.Getenv("KERN_ACCEL") == "0" || os.Getenv("KERN_ACCEL_DISABLE") == "1" {
+		return Finding{Check: "kern-accel", Level: "warn", Detail: "disabled via KERN_ACCEL=0 / KERN_ACCEL_DISABLE=1"}
+	}
+	bin := accel.BinaryPath()
+	if bin == "" {
+		return Finding{Check: "kern-accel", Level: "fail", Detail: "kern-accel binary not found — re-run install script or 'make build' (set KERN_ACCEL=0 to bypass)"}
+	}
+	c, err := accel.Start()
+	if err != nil {
+		return Finding{Check: "kern-accel", Level: "fail", Detail: fmt.Sprintf("failed to start %s: %v", bin, err)}
+	}
+	defer c.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	ping, err := c.Ping(ctx)
+	if err != nil {
+		return Finding{Check: "kern-accel", Level: "fail", Detail: fmt.Sprintf("%s ping failed: %v", bin, err)}
+	}
+	if err := accel.VerifyVersion(version.Version, ping.Version); err != nil {
+		return Finding{Check: "kern-accel", Level: "fail", Detail: err.Error()}
+	}
+	return Finding{Check: "kern-accel", Level: "ok", Detail: fmt.Sprintf("%s (v%s)", bin, ping.Version)}
+}
+
+func checkConfigHygiene(root string) Finding {
+	exists := func(rel string) bool {
+		_, err := os.Stat(filepath.Join(root, rel))
+		return err == nil
+	}
+	var notes []string
+	if exists(filepath.Join(".blueprint", "config.yaml")) && (exists(filepath.Join(".kern", "config.json")) || exists(filepath.Join(".kern", "architecture.yaml"))) {
+		notes = append(notes, "legacy .blueprint/config.yaml coexists with .kern/ (prefer canonical .kern/ layout)")
+	}
+	if exists(filepath.Join(".kern", "kern.yaml")) && exists(filepath.Join(".kern", "config.json")) {
+		notes = append(notes, "both .kern/kern.yaml and .kern/config.json present (consolidate into .kern/config.json)")
+	}
+	if len(notes) == 0 {
+		return Finding{Check: "config-hygiene", Level: "ok", Detail: "canonical .kern/ config layout"}
+	}
+	return Finding{Check: "config-hygiene", Level: "warn", Detail: strings.Join(notes, "; ")}
 }
 
 // mcpInitializeRequest is the JSON-RPC initialize request doctor writes to

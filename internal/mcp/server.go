@@ -288,6 +288,12 @@ type Server struct {
 	// budget).
 	phaseBudgetCap int
 	phaseBudget    map[string]int
+	// reviewSnaps caches the per-root semantic snapshot baseline used by
+	// appendSemanticSnapshotDiff. Bounded (reviewSnapMax), TTL-refreshed, and
+	// evicted with the root's session so a long-lived server touching many
+	// roots cannot accumulate stale snapshots forever.
+	reviewSnapMu sync.Mutex
+	reviewSnaps  map[string]*reviewSnapEntry
 	// hints is the per-session tool-adoption hint engine (B6, anti-stall
 	// campaign Phase 4): in-band nudges inside tool responses reminding the
 	// agent of high-value tools it never calls. One engine per Server = one

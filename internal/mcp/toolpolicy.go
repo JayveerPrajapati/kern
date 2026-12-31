@@ -274,6 +274,8 @@ func (s *Server) filteredTools() []Tool {
 	var keep map[string]bool
 	if highLevelOnly() {
 		keep = highLevelTools
+	} else if slimEnabled() {
+		keep = slimToolSet()
 	} else {
 		keep = defaultTools
 	}
@@ -369,7 +371,7 @@ func (s *Server) precheckTool(name string, args map[string]any) (string, error) 
 			return "", fmt.Errorf("%w: tool %q is not allowed (KERN_TOOLS allowlist)", domain.ErrToolDenied, name)
 		}
 	}
-	if err := s.checkRootArg(args); err != nil {
+	if err := s.checkRootArg(name, args); err != nil {
 		return "", fmt.Errorf("%w: %v", domain.ErrToolDenied, err)
 	}
 	if root := argString(args, "root"); root != "" {

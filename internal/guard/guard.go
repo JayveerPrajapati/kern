@@ -376,8 +376,13 @@ func CheckBoundariesPrecise(ix *index.Index, b *Boundaries, files []string, stri
 		if intel.IsTestFile(f) || intel.IsFixtureFile(f) {
 			continue
 		}
-		fromDir := filepath.Dir(f)
+		fromDir := filepath.ToSlash(filepath.Dir(f))
 		syms := ix.SymbolsByFile[f]
+		if len(syms) == 0 {
+			if alt := filepath.FromSlash(f); alt != f {
+				syms = ix.SymbolsByFile[alt]
+			}
+		}
 		for _, s := range syms {
 			full := s.FullName()
 			if colliding[full] {
@@ -402,7 +407,7 @@ func CheckBoundariesPrecise(ix *index.Index, b *Boundaries, files []string, stri
 				if !ok || resolved.FullName() == full {
 					continue
 				}
-				check(fromDir, filepath.Dir(resolved.File), f, resolved.File, resolved.FullName(), resolved.Line)
+				check(fromDir, filepath.ToSlash(filepath.Dir(resolved.File)), f, filepath.ToSlash(resolved.File), resolved.FullName(), resolved.Line)
 			}
 		}
 		// Import-level check: catch edges where a file imports a forbidden
@@ -416,6 +421,11 @@ func CheckBoundariesPrecise(ix *index.Index, b *Boundaries, files []string, stri
 		// skipped-precision warning rather than a silent pass — `kern index`
 		// rebuilds restore full coverage.
 		fImports := ix.ImportsByFile[f]
+		if len(fImports) == 0 {
+			if alt := filepath.FromSlash(f); alt != f {
+				fImports = ix.ImportsByFile[alt]
+			}
+		}
 		if len(fImports) == 0 {
 			// No per-file import data for this file. If the index still knows
 			// the package imports something (Pkgs[dir].Imports non-empty), the
@@ -613,7 +623,7 @@ func guardImportDir(importPath string, dirs map[string]bool) string {
 func indexDirs(ix *index.Index) map[string]bool {
 	dirs := map[string]bool{}
 	for _, s := range ix.Symbols {
-		if d := filepath.Dir(s.File); d != "." && d != "" {
+		if d := filepath.ToSlash(filepath.Dir(s.File)); d != "." && d != "" {
 			dirs[d] = true
 		}
 	}

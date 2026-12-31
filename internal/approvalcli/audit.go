@@ -398,13 +398,13 @@ func runAuditRotate(rest []string) {
 	if root == "" {
 		wd, err := os.Getwd()
 		if err != nil {
-			fatal("Audit rotate: %v", err)
+			fatal("audit rotate: %v", err)
 		}
 		root = wd
 	}
 	dest, err := govaudit.ArchiveAuditStore(root, keep)
 	if err != nil {
-		fatal("Audit rotate: %v", err)
+		fatal("%v", err)
 	}
 	if jsonOut {
 		b, _ := json.Marshal(map[string]any{"archived": dest, "keep": keep})

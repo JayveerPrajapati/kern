@@ -8,6 +8,7 @@ package secscan
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"github.com/JayveerPrajapati/kern/internal/langparse"
 	"io/fs"
@@ -20,7 +21,9 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
+	"github.com/JayveerPrajapati/kern/internal/accel"
 	"github.com/JayveerPrajapati/kern/internal/ignore"
 	"github.com/JayveerPrajapati/kern/internal/index"
 	"github.com/JayveerPrajapati/kern/internal/pii"
@@ -1001,6 +1004,25 @@ func Scan(root string) ([]Finding, error) {
 		return findings[i].Rule < findings[j].Rule
 	})
 	return findings, nil
+}
+
+// PrefilterPaths narrows paths using kern-accel's parallel Aho-Corasick pass
+// when enabled; falls back to returning paths unchanged.
+func PrefilterPaths(root string, paths, patterns []string) []string {
+	if !accel.Enabled() || len(paths) == 0 || len(patterns) == 0 {
+		return paths
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	matches, err := accel.SecScanPrefilter(ctx, root, paths, patterns)
+	if err != nil {
+		return paths
+	}
+	out := make([]string, 0, len(matches))
+	for _, m := range matches {
+		out = append(out, filepath.Join(root, filepath.FromSlash(m.Path)))
+	}
+	return out
 }
 
 // ScanOne scans a single file or a directory. root is the reporting/project

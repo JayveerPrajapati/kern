@@ -173,7 +173,8 @@ if command -v curl >/dev/null 2>&1 && [ -f "$REPO_ROOT/homebrew/kern.rb" ]; then
 fi
 
 echo "==> Done building release assets for ${TAG}!"
-echo "    Note: -full (CGO tree-sitter), darwin/windows-arm64 kern-accel, and SLSA"
-echo "    attestations are built natively by .github/workflows/release.yml."
+echo "    Note: kern-accel is required by default in v0.10.0+; bundle missing"
+echo "    per-OS kern-accel binaries (e.g. via scripts/bundle-release-accel.py"
+echo "    or Kiri Linux build) before publishing manual release archives."
 echo "Assets generated in: $DIST_DIR"
 ls -lh "$DIST_DIR"

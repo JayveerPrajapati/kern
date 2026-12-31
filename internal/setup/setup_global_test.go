@@ -3,6 +3,7 @@ package setup
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -373,8 +374,12 @@ func TestPortableCLICommandPrefersPATH(t *testing.T) {
 	if strings.Contains(cmd, string(filepath.Separator)) {
 		t.Fatalf("PortableCLICommand returned an absolute path %q; hooks must use a PATH-resolved bare command so upgrades/relocations don't break", cmd)
 	}
-	if cmd != "kern" {
-		t.Fatalf("PortableCLICommand = %q, want bare \"kern\" (PATH-resolved at agent launch)", cmd)
+	want := "kern"
+	if runtime.GOOS == "windows" {
+		want = "kern.exe"
+	}
+	if cmd != want {
+		t.Fatalf("PortableCLICommand = %q, want bare %q (PATH-resolved at agent launch)", cmd, want)
 	}
 }
 
@@ -384,7 +389,9 @@ func TestPortableCLICommandPrefersPATH(t *testing.T) {
 // generated configs work on any machine and survive a kern relocation.
 func TestWireUsesPortableMCPCommand(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("HOME", t.TempDir())
+	homeDir := t.TempDir()
+	t.Setenv("HOME", homeDir)
+	t.Setenv("USERPROFILE", homeDir)
 	dir := t.TempDir()
 	Wire(dir, []string{"mcp", "opencode"}, false, false)
 

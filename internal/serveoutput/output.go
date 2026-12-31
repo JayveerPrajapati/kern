@@ -37,6 +37,14 @@ var selfRecordingTools = map[string]bool{
 // `kern stats --by-agent` never reports "(unattributed)" for tool calls.
 // Recording must never fail a tool call, so every error path is swallowed.
 func RecordToolCall(tool string, args map[string]any, tokensOut int, clientName string) {
+	RecordToolCallWithBaseline(tool, args, 0, tokensOut, clientName)
+}
+
+// RecordToolCallWithBaseline records one MCP dispatch entry in the stats ledger,
+// including optional baseline BeforeTokens when the tool reported its raw size
+// (e.g. `tokens: 833 → 64`). When tokensBefore <= tokensOut, only AfterTokens
+// is recorded.
+func RecordToolCallWithBaseline(tool string, args map[string]any, tokensBefore, tokensOut int, clientName string) {
 	if selfRecordingTools[tool] {
 		return
 	}
@@ -65,15 +73,23 @@ func RecordToolCall(tool string, args map[string]any, tokensOut int, clientName 
 	if root == "" {
 		root, _ = os.Getwd()
 	}
+	saved := 0
+	before := 0
+	if !sliceRead && tokensBefore > tokensOut && tokensOut >= 0 {
+		before = tokensBefore
+		saved = tokensBefore - tokensOut
+	}
 	_ = rec.Record(stats.Entry{
-		Session:     mcpargs.ArgString(args, "session"),
-		Operation:   stats.OpToolCall,
-		Tool:        tool,
-		Agent:       agent,
-		Root:        root,
-		Surface:     toolsurface.Mode(),
-		Slice:       sliceRead,
-		AfterTokens: tokensOut,
+		Session:      mcpargs.ArgString(args, "session"),
+		Operation:    stats.OpToolCall,
+		Tool:         tool,
+		Agent:        agent,
+		Root:         root,
+		Surface:      toolsurface.Mode(),
+		Slice:        sliceRead,
+		BeforeTokens: before,
+		AfterTokens:  tokensOut,
+		SavedTokens:  saved,
 	})
 }
 
@@ -81,6 +97,9 @@ func RecordToolCall(tool string, args map[string]any, tokensOut int, clientName 
 // agent does not pass max_output= and KERN_MCP_MAX_OUTPUT is unset. ~6K tokens
 // of safety net for a single tool result.
 const defaultOutputBudget = 24 << 10
+
+// DefaultOutputBudget is the exported MCP output sandbox cap in bytes.
+const DefaultOutputBudget = defaultOutputBudget
 
 // explicitEnvBudget returns the KERN_MCP_MAX_OUTPUT value (bytes) when it is
 // EXPLICITLY set to a valid positive integer, else 0 (unset, empty, zero or
@@ -103,6 +122,9 @@ func outputBudget() int {
 	}
 	return defaultOutputBudget
 }
+
+// OutputBudget returns the active global MCP output budget in bytes.
+func OutputBudget() int { return outputBudget() }
 
 // perToolOutputBudgets are the R7 per-tool default output caps (bytes),
 // consulted by CallOutputBudget BETWEEN an explicit per-call max_output and

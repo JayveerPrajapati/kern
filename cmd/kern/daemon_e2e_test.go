@@ -78,6 +78,7 @@ func waitDaemonReady(t *testing.T, bin, root string) daemonStatus {
 
 func daemonSearch(t *testing.T, root, servedBy string) string {
 	t.Helper()
+	t.Setenv("KERN_DAEMON", "1")
 	t.Setenv("KERN_BENCH_SERVED_BY", servedBy)
 	stdout, stderr, err := runKernCLIBoundedDir(t, 60*time.Second, 128<<10, root,
 		"search", "NewServer", "--root", root, "--json", "--limit", "5")
@@ -108,6 +109,10 @@ func TestE2E_daemon_serves_search_and_restarts_cleanly(t *testing.T) {
 	t.Setenv("KERN_MCP_ROOTS", root)
 
 	bin := kernBinary(t)
+	if _, stderr, err := runKernCLIBoundedDir(t, 60*time.Second, 64<<10, root,
+		"index", root); err != nil {
+		t.Fatalf("pre-index fixture: %v\n%s", err, stderr)
+	}
 	startDaemon(t, bin, root)
 	before := waitDaemonReady(t, bin, root)
 

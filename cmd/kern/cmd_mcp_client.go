@@ -103,8 +103,32 @@ func mcpClientAdd(args []string) {
 				}
 				i++
 			}
+		case "--":
+			if i+1 < len(rest) {
+				if s.Command == "" {
+					s.Command = rest[i+1]
+					s.Args = append(s.Args, rest[i+2:]...)
+				} else {
+					s.Args = append(s.Args, rest[i+1:]...)
+				}
+			}
+			i = len(rest)
 		default:
-			fatalUsage("unknown mcp-client add flag %q", rest[i])
+			if strings.HasPrefix(rest[i], "-") {
+				fatalUsage("unknown mcp-client add flag %q", rest[i])
+			}
+			if s.Command == "" {
+				s.Command = rest[i]
+			} else {
+				s.Args = append(s.Args, rest[i])
+			}
+		}
+	}
+	if s.Transport == "" {
+		if s.URL != "" {
+			s.Transport = "streamable-http"
+		} else if s.Command != "" {
+			s.Transport = "stdio"
 		}
 	}
 	if err := s.Validate(); err != nil {

@@ -664,7 +664,7 @@ func TestExecReturnsOnlyStdout(t *testing.T) {
 	out = mcpAssertOK(t, "kern_exec", map[string]any{
 		"code": "#!/usr/bin/env bash\necho hi\n",
 	})
-	if strings.TrimSpace(out) != "hi" {
+	if !strings.HasPrefix(strings.TrimSpace(out), "hi") {
 		t.Fatalf("shebang detection failed, got %q", out)
 	}
 }

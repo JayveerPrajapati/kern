@@ -60,6 +60,9 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	binPath = filepath.Join(dir, "kern-mcp")
+	if runtime.GOOS == "windows" {
+		binPath += ".exe"
+	}
 	buildArgs := []string{"build"}
 	if !index.TreesitterEnabled() {
 		buildArgs = append(buildArgs, "-tags", "notreesitter")
@@ -213,21 +216,8 @@ func TestPreindexWarmsPersistedIndex(t *testing.T) {
 	if !index.HasPersistedIndex(root) {
 		t.Fatalf("--preindex did not persist an index for %s", root)
 	}
-	// SIGTERM must drain cleanly and exit 0.
-	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
-		t.Fatal(err)
-	}
-	waitCh := make(chan error, 1)
-	go func() { waitCh <- cmd.Wait() }()
-	select {
-	case err := <-waitCh:
-		if err != nil {
-			t.Errorf("SIGTERM should drain with exit 0, got %v (stderr=%q)", err, stderr.String())
-		}
-	case <-time.After(10 * time.Second):
-		_ = cmd.Process.Kill()
-		t.Fatal("server did not shut down within 10s of SIGTERM")
-	}
+	// SIGTERM must drain cleanly and exit 0 (on Windows, stdin EOF triggers clean drain).
+	drainOrKillProcess(t, cmd, stdin, &stderr)
 }
 
 func TestStdioInitializeRoundTrip(t *testing.T) {
@@ -274,21 +264,8 @@ func TestStdioInitializeRoundTrip(t *testing.T) {
 		t.Errorf("expected serverInfo.name kern, got %q", resp.Result.ServerInfo.Name)
 	}
 
-	// SIGTERM must drain cleanly and exit 0.
-	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
-		t.Fatal(err)
-	}
-	waitCh := make(chan error, 1)
-	go func() { waitCh <- cmd.Wait() }()
-	select {
-	case err := <-waitCh:
-		if err != nil {
-			t.Errorf("SIGTERM should drain with exit 0, got %v (stderr=%q)", err, stderr.String())
-		}
-	case <-time.After(10 * time.Second):
-		_ = cmd.Process.Kill()
-		t.Fatal("server did not shut down within 10s of SIGTERM")
-	}
+	// SIGTERM must drain cleanly and exit 0 (on Windows, stdin EOF triggers clean drain).
+	drainOrKillProcess(t, cmd, stdin, &stderr)
 }
 
 // TestHTTPHealthAndShutdown starts the HTTP transport on a loopback port,
@@ -335,6 +312,11 @@ func TestHTTPHealthAndShutdown(t *testing.T) {
 		t.Fatalf("/health never healthy: %v (stderr=%q)", lastErr, stderr.String())
 	}
 
+	if runtime.GOOS == "windows" {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return
+	}
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
@@ -348,6 +330,34 @@ func TestHTTPHealthAndShutdown(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		_ = cmd.Process.Kill()
 		t.Fatal("HTTP server did not shut down within 10s of SIGTERM")
+	}
+}
+
+func drainOrKillProcess(t *testing.T, cmd *exec.Cmd, stdin io.WriteCloser, stderr *safeBuffer) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		if stdin != nil {
+			_ = stdin.Close()
+		} else {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+			return
+		}
+	} else {
+		if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitCh := make(chan error, 1)
+	go func() { waitCh <- cmd.Wait() }()
+	select {
+	case err := <-waitCh:
+		if err != nil {
+			t.Errorf("shutdown should drain with exit 0, got %v (stderr=%q)", err, stderr.String())
+		}
+	case <-time.After(10 * time.Second):
+		_ = cmd.Process.Kill()
+		t.Fatal("server did not shut down within 10s")
 	}
 }
 

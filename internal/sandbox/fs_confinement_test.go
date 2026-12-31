@@ -18,6 +18,9 @@ import (
 // loopback allow) is preserved verbatim — ALLOWLIST-allow, not
 // blocklist-deny.
 func TestSeatbeltProfileGenerator(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("macOS Seatbelt profile uses POSIX paths")
+	}
 	home := "/Users/testuser"
 	t.Setenv("HOME", home)
 	t.Setenv("KERN_SANDBOX_FS_CONFINEMENT", "")
@@ -101,6 +104,9 @@ func TestSeatbeltProfileDeniesAbsoluteCredentials(t *testing.T) {
 // written, so a one-sided deny intermittently lets the other alias through.
 // White-box on seatbeltProfileFor, plus the production seatbeltProfile path.
 func TestSeatbeltProfileForDeniesBothPathAliases(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("macOS Seatbelt profile uses POSIX paths")
+	}
 	real := t.TempDir()
 	alias := filepath.Join(t.TempDir(), "alias")
 	if err := os.Symlink(real, alias); err != nil {
@@ -337,6 +343,9 @@ func TestSandboxReadConfinementBlocksSensitivePaths(t *testing.T) {
 // loopback allow and the FS blocklist; without it the output is the
 // byte-identical default (no bind rules at all).
 func TestSeatbeltProfileForLoopbackBindRelaxation(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("macOS Seatbelt profile uses POSIX paths")
+	}
 	relaxed := seatbeltProfileFor("/Users/testuser", true, true)
 	plain := seatbeltProfileFor("/Users/testuser", true, false)
 

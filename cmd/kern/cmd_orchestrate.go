@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/JayveerPrajapati/kern/internal/app"
@@ -202,19 +203,122 @@ func runEnvelopeMode(p *app.Platform, change string, maxTokens int) {
 	fmt.Println(string(out))
 }
 
+// resolvePlanPacket calls p.Analyze(change) and, when a multi-word phrase
+// fails or resolves strictly to markdown/doc headings, retries indexed code
+// symbols (later words first) so a verb like "review" matching a doc heading
+// does not shadow a real symbol like "guardpause".
+func resolvePlanPacket(p *app.Platform, change string) (domain.ContextPacket, string, error) {
+	target := change
+	pkt, _, err := p.Analyze(target)
+	words := strings.Fields(change)
+	isDoc := func(file string) bool {
+		switch strings.ToLower(filepath.Ext(file)) {
+		case ".md", ".txt", ".rst", ".adoc":
+			return true
+		}
+		return false
+	}
+	docOnly := func(pk domain.ContextPacket) bool {
+		if len(pk.Files) == 0 && len(pk.Symbols) == 0 {
+			return false
+		}
+		for _, f := range pk.Files {
+			if !isDoc(f.Path) {
+				return false
+			}
+		}
+		for _, s := range pk.Symbols {
+			if !isDoc(s.File) {
+				return false
+			}
+		}
+		return true
+	}
+	if len(words) > 1 && (err != nil || docOnly(pkt)) {
+		savedPkt, savedErr, savedTarget := pkt, err, target
+		err = fmt.Errorf("retry code symbol")
+		if ix := p.Index(); ix != nil {
+			for i := len(words) - 1; i >= 0; i-- {
+				w := words[i]
+				for _, sym := range ix.Search(w, 8) {
+					if isDoc(sym.File) {
+						continue
+					}
+					if p2, _, e2 := p.Analyze(sym.Name); e2 == nil && !docOnly(p2) {
+						pkt, err, target = p2, nil, sym.Name
+						break
+					}
+				}
+				if err == nil {
+					break
+				}
+			}
+			// Fallback: ix.Search matches symbol names only; also check
+			// case-insensitive file/package path matches (e.g. "guardpause"
+			// matching internal/guardpause/guardpause.go).
+			if err != nil {
+				for i := len(words) - 1; i >= 0; i-- {
+					lw := strings.ToLower(words[i])
+					if len(lw) < 3 {
+						continue
+					}
+					for _, sym := range ix.Symbols {
+						if isDoc(sym.File) {
+							continue
+						}
+						if strings.Contains(strings.ToLower(sym.Name), lw) || strings.Contains(strings.ToLower(sym.File), lw) {
+							if p2, _, e2 := p.Analyze(sym.Name); e2 == nil && !docOnly(p2) {
+								pkt, err, target = p2, nil, sym.Name
+								break
+							}
+						}
+					}
+					if err == nil {
+						break
+					}
+				}
+			}
+			if err != nil {
+				for _, sym := range ix.Search(strings.Join(words[1:], " "), 8) {
+					if isDoc(sym.File) {
+						continue
+					}
+					if p2, _, e2 := p.Analyze(sym.Name); e2 == nil && !docOnly(p2) {
+						pkt, err, target = p2, nil, sym.Name
+						break
+					}
+				}
+			}
+		}
+		if err != nil {
+			if savedErr == nil {
+				pkt, err, target = savedPkt, nil, savedTarget
+			} else {
+				for _, w := range words[1:] {
+					if p2, _, e2 := p.Analyze(w); e2 == nil {
+						pkt, err, target = p2, nil, w
+						break
+					}
+				}
+			}
+		}
+	}
+	return pkt, target, err
+}
+
 // runPlanMode reproduces `kern explain-context` exactly: assemble the packet,
 // build the explainable plan (PlanPacket with --budget), and render it as
 // text (or JSON with --json).
 func runPlanMode(p *app.Platform, change string, budgetN int, asJSON bool) {
-	pkt, _, err := p.Analyze(change)
+	pkt, target, err := resolvePlanPacket(p, change)
 	if err != nil {
 		fatal("ExplainContext: %v", err)
 	}
-	plan := kernctx.PlanPacket(&pkt, change, budgetN)
+	plan := kernctx.PlanPacket(&pkt, target, budgetN)
 	// Surface the same low-confidence resolution label Analyze prefixes to
 	// its text (fuzzy match / common-word name collision) on the plan
 	// (B2, QA 2026-10-15).
-	plan.Note = p.ResolutionNote(change)
+	plan.Note = p.ResolutionNote(target)
 	if asJSON {
 		out, err := json.MarshalIndent(plan, "", "  ")
 		if err != nil {

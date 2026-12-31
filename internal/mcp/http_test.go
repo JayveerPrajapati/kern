@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -435,7 +436,7 @@ func TestHandleHTTPIndexToolNoPanic(t *testing.T) {
 	t.Setenv("KERN_MCP_ROOTS", root)
 	s := newHTTPServer()
 
-	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"kern_search","arguments":{"root":"` + root + `","query":"NewServer","limit":1}}}`
+	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"kern_search","arguments":{"root":` + strconv.Quote(root) + `,"query":"NewServer","limit":1}}}`
 	rr := doHTTP(t, s, http.MethodPost, "application/json", body, nil)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d (body: %s)", rr.Code, rr.Body.String())
@@ -611,7 +612,7 @@ func TestHandleHTTPAllowlistEnforced(t *testing.T) {
 }
 
 // strconv_quote JSON-quotes dir without pulling fmt in twice.
-func strconv_quote(s string) string { return `"` + s + `"` }
+func strconv_quote(s string) string { return strconv.Quote(s) }
 
 // TestServeHTTPContextTCPAddrServesHealth covers the ADDR-based TCP bind path
 // of transport.ServeListener (ServeHTTPContext → ServeListener with an explicit

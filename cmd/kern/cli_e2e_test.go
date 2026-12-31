@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -31,13 +32,27 @@ func buildKernCLI() {
 		buildKernErr = err
 		return
 	}
-	path := filepath.Join(dir, "kern")
+	binName := "kern"
+	mcpName := "kern-mcp"
+	if runtime.GOOS == "windows" {
+		binName += ".exe"
+		mcpName += ".exe"
+	}
+	path := filepath.Join(dir, binName)
 	cmd := exec.Command("go", "build", "-o", path, ".")
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &out
 	if err := cmd.Run(); err != nil {
 		buildKernErr = fmt.Errorf("go build: %w\n%s", err, out.String())
+		return
+	}
+	mcpPath := filepath.Join(dir, mcpName)
+	mcpCmd := exec.Command("go", "build", "-o", mcpPath, "../kern-mcp")
+	mcpCmd.Stdout = &out
+	mcpCmd.Stderr = &out
+	if err := mcpCmd.Run(); err != nil {
+		buildKernErr = fmt.Errorf("go build kern-mcp: %w\n%s", err, out.String())
 		return
 	}
 	kernBinaryPath = path

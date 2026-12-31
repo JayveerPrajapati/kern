@@ -1,6 +1,7 @@
 package mcpgate
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -52,8 +53,11 @@ func TestGateFromEnvIgnoresConfigRootsWithoutOptIn(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(attacker, ".kern"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	cfg := `{"mcp": {"roots": ["` + victim + `"]}}`
-	if err := os.WriteFile(filepath.Join(attacker, ".kern", "config.json"), []byte(cfg), 0o644); err != nil {
+	cfg, err := json.Marshal(map[string]any{"mcp": map[string]any{"roots": []string{victim}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(attacker, ".kern", "config.json"), cfg, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("KERN_MCP_ROOTS", "")
@@ -277,6 +281,46 @@ func TestGateOutputModeSelectorNotDenied(t *testing.T) {
 	}
 	if err := g.Check("kern_evidence_export", map[string]any{"output": "/tmp/evidence.json"}); err == nil {
 		t.Fatal("output outside the root must be denied")
+	}
+}
+
+// TestGateConfinesBareRelativePaths closes the bare-value skip: a
+// single-component relative value under a path-typed key resolves against the
+// process cwd, so when cwd is outside the allowed roots it must be denied
+// instead of slipping through unvalidated.
+func TestGateConfinesBareRelativePaths(t *testing.T) {
+	t.Parallel()
+	ws := t.TempDir()
+	inside := filepath.Join(ws, "inside.go")
+	if err := os.WriteFile(inside, []byte("package p\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	g := &Gate{roots: []string{ws}, enabled: true}
+
+	// Bare values under path-typed keys: those resolved relative to cwd (the
+	// repo, outside ws) must be denied, while absolute in-root paths pass.
+	for _, args := range []map[string]any{
+		{"path": "bare-escape.txt"},
+		{"file": "bare-escape.go"},
+		{"files": []string{"bare-escape.go"}},
+		{"files": []any{"bare-escape.go"}},
+		{"linked_repos": []string{"bare-escape"}},
+		{"custom_path": "bare-escape"},
+	} {
+		if err := g.Check("kern_x", args); err == nil {
+			t.Errorf("bare relative path %v must be denied when cwd is outside the root", args)
+		}
+	}
+	if err := g.Check("kern_x", map[string]any{"path": inside}); err != nil {
+		t.Fatalf("absolute in-root path must pass: %v", err)
+	}
+	// Mode selectors are exempt only on the tools that define them; a
+	// write-capable tool's output may not dodge confinement with a bare name.
+	if err := g.Check("kern_verify", map[string]any{"output": "summary"}); err != nil {
+		t.Fatalf("kern_verify mode selector must pass: %v", err)
+	}
+	if err := g.Check("kern_evidence_export", map[string]any{"output": "summary"}); err == nil {
+		t.Error("output=summary on evidence export must be confined as a path")
 	}
 }
 

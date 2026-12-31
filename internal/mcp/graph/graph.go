@@ -972,11 +972,17 @@ func Explore(ctx context.Context, ix *index.Index, gvc mcpgov.GovContext, args m
 	if maxTokens > 64 {
 		effectiveMax = maxTokens - 32
 	}
-	rendered := intel.RenderExplore(rep)
+	evidenceRendered := intel.RenderExplore(rep)
+	rendered := evidenceRendered
 	if mode == "balanced" && maxTokens == 0 {
 		rendered = intel.RenderExploreBalanced(rep)
 	} else if mode != "evidence" && maxTokens == 0 {
 		rendered = intel.RenderExploreConcise(rep)
+	}
+	if maxTokens == 0 && mode != "evidence" && mcpargs.ArgString(args, "explain") != "true" {
+		if footer := intel.TokenFooter(evidenceRendered, rendered); footer != "" {
+			rendered += "\n" + footer
+		}
 	}
 	if maxTokens > 0 {
 		rendered = explorebudget.Render(rep, effectiveMax)

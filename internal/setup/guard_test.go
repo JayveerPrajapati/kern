@@ -10,7 +10,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/JayveerPrajapati/kern/internal/index"
@@ -50,6 +52,9 @@ func runGuardInDir(t *testing.T, script, dir, stdin string, env []string) (int, 
 // runGuardOutput is runGuardInDir plus the served stdout.
 func runGuardOutput(t *testing.T, script, dir, stdin string, env []string) (int, string, string) {
 	t.Helper()
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sh not available on PATH")
+	}
 	cmd := exec.Command("sh", script)
 	if dir != "" {
 		cmd.Dir = dir
@@ -116,23 +121,62 @@ func TestKernGuardAllowOnceConsume(t *testing.T) {
 	}
 }
 
-// buildCurrentKern builds the repository's current kern binary for hook
-// tests. The hook's bash arm now delegates classification to
+var (
+	setupTestBinDir  string
+	setupBuildOnce   sync.Once
+	setupBuildBin    string
+	setupBuildErrMsg string
+)
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "kern-setup-test-*")
+	if err == nil {
+		setupTestBinDir = dir
+	}
+	code := m.Run()
+	if setupTestBinDir != "" {
+		_ = os.RemoveAll(setupTestBinDir)
+	}
+	os.Exit(code)
+}
+
+// buildCurrentKern builds the repository's current kern binary once per test
+// process for hook tests. The hook's bash arm delegates classification to
 // `kern guard classify`; using the installed binary here can make a correct
 // source change fail under a stale install.
 func buildCurrentKern(t *testing.T) string {
 	t.Helper()
-	bin := filepath.Join(t.TempDir(), "kern")
-	buildArgs := []string{"build"}
-	if !index.TreesitterEnabled() {
-		buildArgs = append(buildArgs, "-tags", "notreesitter")
+	setupBuildOnce.Do(func() {
+		dir := setupTestBinDir
+		if dir == "" {
+			var err error
+			dir, err = os.MkdirTemp("", "kern-setup-bin-*")
+			if err != nil {
+				setupBuildErrMsg = fmt.Sprintf("create temp dir: %v", err)
+				return
+			}
+		}
+		name := "kern"
+		if runtime.GOOS == "windows" {
+			name = "kern.exe"
+		}
+		bin := filepath.Join(dir, name)
+		buildArgs := []string{"build"}
+		if !index.TreesitterEnabled() {
+			buildArgs = append(buildArgs, "-tags", "notreesitter")
+		}
+		buildArgs = append(buildArgs, "-o", bin, "github.com/JayveerPrajapati/kern/cmd/kern")
+		cmd := exec.Command("go", buildArgs...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			setupBuildErrMsg = fmt.Sprintf("build current kern: %v\n%s", err, out)
+			return
+		}
+		setupBuildBin = bin
+	})
+	if setupBuildErrMsg != "" {
+		t.Fatal(setupBuildErrMsg)
 	}
-	buildArgs = append(buildArgs, "-o", bin, "github.com/JayveerPrajapati/kern/cmd/kern")
-	cmd := exec.Command("go", buildArgs...)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build current kern: %v\n%s", err, out)
-	}
-	return bin
+	return setupBuildBin
 }
 
 // TestKernGuardScript exercises the embedded PreToolUse guard: guarded tools
@@ -505,6 +549,9 @@ func TestKernGuardFreshProjectReadServed(t *testing.T) {
 // stub), windowed reads must return exactly the requested slice, and a bare
 // cat on indexable code still gets the token-saving symbolic summary.
 func TestKernGuardReadFidelity(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sh not available on PATH")
+	}
 	script := writeGuardScriptFile(t)
 	bin := buildCurrentKern(t)
 	project := t.TempDir()
@@ -584,6 +631,9 @@ func TestKernGuardReadFidelity(t *testing.T) {
 // passes: each reason emits exactly one privacy-safe adoption event at the
 // managed project root, never at the invocation subdirectory.
 func TestKernGuardFastPathTelemetry(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sh not available on PATH")
+	}
 	script := writeGuardScriptFile(t)
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, ".kern"), 0o700); err != nil {
@@ -840,6 +890,9 @@ func auditLines(t *testing.T, home string) []map[string]string {
 // unguarded tools are NOT audited (the bypass never governed them), (b) a
 // failed append never breaks the bypass, and (c) stderr stays clean.
 func TestKernGuardBypassAudited(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sh not available on PATH")
+	}
 	script := writeGuardScriptFile(t)
 	home := t.TempDir()
 

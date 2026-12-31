@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"context"
+	"os/exec"
 	"runtime"
 	"strings"
 	"testing"
@@ -67,6 +68,9 @@ func TestRunRecordsNetworkPolicy(t *testing.T) {
 }
 
 func TestRunFailsClosedWithoutIsolation(t *testing.T) {
+	if _, err := exec.LookPath("echo"); err != nil {
+		t.Skip("echo binary not available on PATH")
+	}
 	if networkIsolationAvailable() {
 		t.Skip("host provides network isolation; the fail-closed branch is not reachable")
 	}
@@ -105,6 +109,9 @@ func TestRunFailsClosedWithoutIsolation(t *testing.T) {
 // Inherited+Isolated on the network policy. Without the marker, the same
 // unavailable probe must still fail closed (the pre-existing refusal).
 func TestRunInheritsOuterSandboxWhenNested(t *testing.T) {
+	if _, err := exec.LookPath("echo"); err != nil {
+		t.Skip("echo binary not available on PATH")
+	}
 	old := isolationProbe
 	isolationProbe = func() bool { return false }
 	defer func() { isolationProbe = old }()

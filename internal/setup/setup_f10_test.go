@@ -65,6 +65,7 @@ func assertTreeUnchanged(t *testing.T, before map[string]string, root string) {
 func TestWireDryRunWritesNothing(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("PATH", "/nonexistent")
 	dir := t.TempDir()
@@ -88,6 +89,7 @@ func TestWireDryRunWritesNothing(t *testing.T) {
 func TestWireDryRunNotesNeverClaimWrite(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("PATH", "/nonexistent")
 	dir := t.TempDir()
@@ -128,6 +130,7 @@ func TestWireDryRunNotesNeverClaimWrite(t *testing.T) {
 func TestWireDetectWritesCursorPolicyToRulesDir(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("PATH", "/nonexistent")
 	dir := t.TempDir()
@@ -164,6 +167,7 @@ func TestWireDetectWritesCursorPolicyToRulesDir(t *testing.T) {
 func TestCheckAcceptsLegacyCursorInstructions(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("PATH", "/nonexistent")
 	dir := t.TempDir()
@@ -202,6 +206,7 @@ func TestCheckAcceptsLegacyCursorInstructions(t *testing.T) {
 func TestWireMigratesLegacyCursorInstructions(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("PATH", "/nonexistent")
 
@@ -259,6 +264,7 @@ func TestWireMigratesLegacyCursorInstructions(t *testing.T) {
 func TestWireBareWiresPolicyForAgentsItEnabled(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("PATH", "/nonexistent")
 	dir := t.TempDir()
@@ -296,6 +302,7 @@ func TestWireBareWiresPolicyForAgentsItEnabled(t *testing.T) {
 func TestWireDryRunPreviewsKeepFullRules(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("PATH", "/nonexistent")
 	dir := t.TempDir()

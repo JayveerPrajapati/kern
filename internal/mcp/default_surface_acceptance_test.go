@@ -44,44 +44,67 @@ func TestDefaultSurfaceAcceptanceGate(t *testing.T) {
 
 	// 2. A scoped task — "find the greeting symbol, understand its callers,
 	// and confirm what changes to it would affect" — completed through the
-	// default tools alone.
+	// default tools alone. Batch all tool calls onto one server so the test
+	// does not spin up a fresh server per assertion.
+	resps := mcpBatch(t, []mcpCallSpec{
+		{"kern_search", map[string]any{"root": root, "query": "NewServer"}},
+		{"kern_explore", map[string]any{"root": root, "symbol": "NewServer"}},
+		{"kern_probe", map[string]any{"root": root, "task": "NewServer and UserService"}},
+		{"kern_research", map[string]any{"root": root, "task": "NewServer and UserService"}},
+		{"kern_impact", map[string]any{"root": root, "change": "NewServer"}},
+		{"kern_verify", map[string]any{"root": root}},
+		{"kern_meta", map[string]any{"root": root, "request": "find the NewServer function"}},
+		{"kern_buddy", map[string]any{"root": root}},
+		{"kern_meta", map[string]any{"root": root, "request": "run a full verification of this repo"}},
+	})
+	assertBatchOK := func(i int, name string) string {
+		t.Helper()
+		if e, ok := resps[i]["error"].(map[string]any); ok {
+			t.Fatalf("tool %s returned error: %+v", name, e)
+		}
+		text, isErr := toolResultText(t, resps[i])
+		if isErr {
+			t.Fatalf("tool %s returned isError result: %s", name, text)
+		}
+		return text
+	}
 	// 2a. kern_search locates the symbol.
-	searchOut := mcpAssertOK(t, "kern_search", map[string]any{"root": root, "query": "NewServer"})
+	searchOut := assertBatchOK(0, "kern_search")
 	if !strings.Contains(searchOut, "NewServer") {
 		t.Fatalf("kern_search did not surface NewServer: %q", searchOut)
 	}
 	// 2b. kern_explore returns the symbol's source + call flow.
-	exploreOut := mcpAssertOK(t, "kern_explore", map[string]any{"root": root, "symbol": "NewServer"})
+	exploreOut := assertBatchOK(1, "kern_explore")
 	if !strings.Contains(exploreOut, "NewServer") {
 		t.Fatalf("kern_explore did not return NewServer context: %q", exploreOut)
 	}
 	// 2c. kern_probe builds a task-level bundle across the named symbols.
-	probeOut := mcpAssertOK(t, "kern_probe", map[string]any{"root": root, "task": "NewServer and UserService"})
+	probeOut := assertBatchOK(2, "kern_probe")
 	if !strings.Contains(probeOut, "NewServer") || !strings.Contains(probeOut, "UserService") {
 		t.Fatalf("kern_probe did not return task context: %q", probeOut)
 	}
 	// 2c-2. kern_research returns a read-only multi-symbol research bundle.
-	researchOut := mcpAssertOK(t, "kern_research", map[string]any{"root": root, "task": "NewServer and UserService"})
+	researchOut := assertBatchOK(3, "kern_research")
 	if !strings.Contains(researchOut, "NewServer") || !strings.Contains(researchOut, "UserService") {
 		t.Fatalf("kern_research did not return task research: %q", researchOut)
 	}
 	// 2d. kern_impact reports the blast radius of changing it.
-	impactOut := mcpAssertOK(t, "kern_impact", map[string]any{"root": root, "change": "NewServer"})
+	impactOut := assertBatchOK(4, "kern_impact")
 	if !strings.Contains(impactOut, "NewServer") {
 		t.Fatalf("kern_impact did not report NewServer impact: %q", impactOut)
 	}
 	// 2e. kern_verify gives a build/test verdict for the repo.
-	verifyOut := mcpAssertOK(t, "kern_verify", map[string]any{"root": root})
+	verifyOut := assertBatchOK(5, "kern_verify")
 	if !strings.Contains(verifyOut, "PASS") && !strings.Contains(verifyOut, "FAIL") {
 		t.Fatalf("kern_verify did not return a verdict: %q", verifyOut)
 	}
 	// 2f. kern_meta routes a natural-language request (the default router).
-	metaOut := mcpAssertOK(t, "kern_meta", map[string]any{"root": root, "request": "find the NewServer function"})
+	metaOut := assertBatchOK(6, "kern_meta")
 	if !strings.Contains(metaOut, "NewServer") {
 		t.Fatalf("kern_meta routing did not reach NewServer: %q", metaOut)
 	}
 	// 2g. kern_buddy returns the onboarding digest (repo layout entry point).
-	buddyOut := mcpAssertOK(t, "kern_buddy", map[string]any{"root": root})
+	buddyOut := assertBatchOK(7, "kern_buddy")
 	if !strings.Contains(buddyOut, "NewServer") && !strings.Contains(buddyOut, "UserService") {
 		t.Fatalf("kern_buddy did not return the onboarding digest: %q", buddyOut)
 	}
@@ -89,7 +112,7 @@ func TestDefaultSurfaceAcceptanceGate(t *testing.T) {
 	// 3. The surface is both an ADVERTISEMENT gate and an execution boundary:
 	// kern_meta routes only within the same filtered set tools/list serves.
 	// KERN_TOOLS/governance still apply to every advertised sub-tool.
-	subOut := mcpAssertOK(t, "kern_meta", map[string]any{"root": root, "request": "run a full verification of this repo"})
+	subOut := assertBatchOK(8, "kern_meta")
 	if !strings.Contains(subOut, "kern_verify") && !strings.Contains(subOut, "verdict") {
 		t.Fatalf("kern_meta did not route to a deep-catalog sub-tool: %q", subOut)
 	}

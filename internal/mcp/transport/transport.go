@@ -82,8 +82,7 @@ func TLSOptions(certFlag, keyFlag string) *TLSConfig {
 // (":8080") or empty address binds to 127.0.0.1. Any explicitly supplied
 // non-loopback host is refused: kern-mcp exposes RCE-capable tools, so
 // exposing it beyond the loopback interface (with only trivially-bypassable
-// Origin-header auth) is an unauthenticated RCE. Use kern-server for network
-// access.
+// Origin-header auth) is an unauthenticated RCE.
 func LocalhostAddr(addr string) (string, error) {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -96,7 +95,7 @@ func LocalhostAddr(addr string) (string, error) {
 	if host == "" || host == "0.0.0.0" || host == "::" || host == "127.0.0.1" || host == "localhost" || host == "::1" {
 		return "127.0.0.1:" + port, nil
 	}
-	return "", fmt.Errorf("kern-mcp --http only supports loopback binds for security; use kern-server for network access")
+	return "", fmt.Errorf("kern-mcp --http only supports loopback binds for security")
 }
 
 // IsLocalhostOrigin reports whether an Origin header comes from the local

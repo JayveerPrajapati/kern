@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -33,6 +34,9 @@ func TestMergeJSONAllowsDotDotTraversal(t *testing.T) {
 }
 
 func TestMergeJSONPreservesPermissionsAndBackupMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX file mode bits are not enforced on Windows")
+	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "secret.json")
 	if err := os.WriteFile(path, []byte(`{"token":"abc"}`), 0o600); err != nil {
@@ -58,6 +62,9 @@ func TestMergeJSONPreservesPermissionsAndBackupMode(t *testing.T) {
 }
 
 func TestMergeJSONNewFileDefaultsTo0600(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX file mode bits are not enforced on Windows")
+	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "new.json")
 	if err := mergeJSON(path, "mcp", map[string]any{"kern": map[string]any{"command": "/x/kern-mcp"}}); err != nil {
@@ -142,6 +149,7 @@ func TestWireCodexRoundTrip(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			t.Setenv("HOME", dir)
+			t.Setenv("USERPROFILE", dir)
 			st := wireCodex(tc.bin)
 			if !st.Installed {
 				t.Fatalf("wireCodex failed: %s", st.Note)
@@ -169,6 +177,7 @@ func TestWireCodexQuoteInjection(t *testing.T) {
 	// is the point. This is not an endorsement of the behavior.
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
 	bin := `/x/kern"evil/mcp`
 	st := wireCodex(bin)
 	if !st.Installed {
@@ -190,6 +199,7 @@ func TestWireCodexQuoteInjection(t *testing.T) {
 func TestWireCodexRewritesKernTable(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
 	path := filepath.Join(dir, ".codex", "config.toml")
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
@@ -233,6 +243,7 @@ func TestGlobalConfigFallsBackToDotWhenHomeMissing(t *testing.T) {
 	// home="." so it returns .config/<sub> instead of panicking or returning
 	// an empty path.
 	t.Setenv("HOME", "")
+	t.Setenv("USERPROFILE", "")
 	t.Setenv("XDG_CONFIG_HOME", "")
 	got := globalConfig("kern", "config.json")("")
 	want := filepath.Join(".config", "kern", "config.json")
@@ -245,7 +256,9 @@ func TestGlobalConfigFallsBackToDotWhenHomeMissing(t *testing.T) {
 
 func TestWireUnknownAgentSkipsSilently(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("HOME", t.TempDir())
+	homeDir := t.TempDir()
+	t.Setenv("HOME", homeDir)
+	t.Setenv("USERPROFILE", homeDir)
 	dir := t.TempDir()
 	sts := Wire(dir, []string{"nonexistent"}, false, false)
 	for _, s := range sts {
@@ -263,7 +276,9 @@ func TestWireUnknownAgentSkipsSilently(t *testing.T) {
 
 func TestWireEmptyAgentIDNoPanic(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("HOME", t.TempDir())
+	homeDir := t.TempDir()
+	t.Setenv("HOME", homeDir)
+	t.Setenv("USERPROFILE", homeDir)
 	dir := t.TempDir()
 	sts := Wire(dir, []string{""}, false, false)
 	if len(sts) == 0 {
@@ -273,7 +288,9 @@ func TestWireEmptyAgentIDNoPanic(t *testing.T) {
 
 func TestWireDuplicateAgentIdempotent(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("HOME", t.TempDir())
+	homeDir := t.TempDir()
+	t.Setenv("HOME", homeDir)
+	t.Setenv("USERPROFILE", homeDir)
 	dir := t.TempDir()
 	sts := Wire(dir, []string{"opencode", "opencode"}, false, false)
 	if !allInstalled(sts, "opencode") {

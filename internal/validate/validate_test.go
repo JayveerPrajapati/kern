@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -68,6 +69,9 @@ func TestDetectMissingToolchain(t *testing.T) {
 
 func TestRunTrueCommand(t *testing.T) {
 	c := &Command{Name: "true", Cmd: "true", Args: nil}
+	if runtime.GOOS == "windows" {
+		c = &Command{Name: "true", Cmd: "cmd", Args: []string{"/c", "exit", "0"}}
+	}
 	res := Run(context.Background(), t.TempDir(), c, 10*time.Second)
 	if !res.OK {
 		t.Fatalf("true should pass: %+v", res)
@@ -76,6 +80,9 @@ func TestRunTrueCommand(t *testing.T) {
 
 func TestRunFailingCommand(t *testing.T) {
 	c := &Command{Name: "false", Cmd: "false", Args: nil}
+	if runtime.GOOS == "windows" {
+		c = &Command{Name: "false", Cmd: "cmd", Args: []string{"/c", "exit", "1"}}
+	}
 	res := Run(context.Background(), t.TempDir(), c, 10*time.Second)
 	if res.OK {
 		t.Fatal("false should fail")
@@ -87,6 +94,9 @@ func TestRunFailingCommand(t *testing.T) {
 
 func TestRunTimeout(t *testing.T) {
 	c := &Command{Name: "sleep", Cmd: "sleep", Args: []string{"10"}}
+	if runtime.GOOS == "windows" {
+		c = &Command{Name: "sleep", Cmd: "powershell", Args: []string{"-NoProfile", "-Command", "Start-Sleep -Seconds 10"}}
+	}
 	res := Run(context.Background(), t.TempDir(), c, 200*time.Millisecond)
 	if res.OK {
 		t.Fatal("sleep should time out")
@@ -384,6 +394,17 @@ func TestDetectKindBuildStepOptional(t *testing.T) {
 	}
 
 	// Makefile WITH a build target: make build is the build step.
+	if _, lookErr := exec.LookPath("make"); lookErr != nil {
+		fakeBin := t.TempDir()
+		name := "make"
+		if runtime.GOOS == "windows" {
+			name = "make.exe"
+		}
+		if err := os.WriteFile(filepath.Join(fakeBin, name), []byte(""), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", fakeBin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	}
 	withTarget := t.TempDir()
 	if err := os.WriteFile(filepath.Join(withTarget, "Makefile"), []byte("build:\n\tgo build ./...\ntest: build\n"), 0o644); err != nil {
 		t.Fatal(err)

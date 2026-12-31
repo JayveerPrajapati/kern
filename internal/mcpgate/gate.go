@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/JayveerPrajapati/kern/internal/config"
@@ -123,10 +124,9 @@ func (g *Gate) Check(toolName string, args map[string]any) error {
 	if !g.enabled {
 		return nil
 	}
-	err := g.confineMap(args)
-	if err == nil {
-		err = g.confineToolArgs(toolName, args)
-	}
+	err := WalkPathArgs(toolName, args, func(key, value string) error {
+		return g.gatePath(key, value)
+	})
 	if err != nil {
 		// Classify the denial as domain.ErrToolDenied so every consumer of
 		// the governed path (REST passthrough, sdk catalog client) maps the
@@ -147,103 +147,120 @@ var toolPathArgs = map[string][]string{
 	"kern_diff_files": {"a", "b"},
 }
 
-// confineToolArgs confines the per-tool path arguments from toolPathArgs.
-func (g *Gate) confineToolArgs(toolName string, args map[string]any) error {
+// WalkPathArgs invokes fn for every path-typed string argument in args,
+// recursing through nested maps and arrays. Empty values are skipped and the
+// mode-selector values of kern_verify/kern_exec "output" are not treated as
+// paths. It stops at the first error returned by fn. Both the confinement
+// gate and the MCP server's root pre-check use this walk so their path-key
+// classification cannot drift.
+func WalkPathArgs(toolName string, args map[string]any, fn func(key, value string) error) error {
+	toolKeys := map[string]bool{}
 	for _, key := range toolPathArgs[toolName] {
-		if v, ok := args[key].(string); ok && v != "" {
-			if err := g.gatePath(key, v); err != nil {
-				return err
-			}
-		}
+		toolKeys[key] = true
 	}
-	return nil
-}
-
-// confineMap walks one argument map: path-typed string values are confined and
-// nested maps and slices are recursed into, so nested path arguments cannot
-// bypass the gate.
-func (g *Gate) confineMap(args map[string]any) error {
-	for key, val := range args {
-		switch v := val.(type) {
-		case string:
-			// A value that cannot traverse (no separator, no "~" prefix, no
-			// ".." segment) resolves at worst inside the cwd subtree, so it
-			// is skipped — path-typed keys still confine every real path.
-			// This lets non-path mode selectors ("summary") ride on keys
-			// like "output" that write-capable tools also use as real files.
-			if v == "" || !isPathKey(key) || valueCannotTraverse(v) {
-				continue
-			}
-			if err := g.gatePath(key, v); err != nil {
-				return err
-			}
-		case map[string]any:
-			if err := g.confineMap(v); err != nil {
-				return err
-			}
-		case []any:
-			if err := g.confineSlice(key, v); err != nil {
-				return err
-			}
-		case []string:
-			// A Go-constructed plain string list under a path-typed key: each
-			// element is a path candidate (e.g. a files list). JSON-decoded
-			// arguments arrive as []any and are handled in confineSlice.
-			if !isPathKey(key) {
-				continue
-			}
-			for _, p := range v {
-				if p == "" || valueCannotTraverse(p) {
-					continue
-				}
-				if err := g.gatePath(key, p); err != nil {
+	var walkMap func(map[string]any, bool) error
+	var walkSlice func(string, []any) error
+	check := func(key, value string) error {
+		if value == "" || isOutputModeSelector(toolName, key, value) {
+			return nil
+		}
+		return fn(key, value)
+	}
+	walkSlice = func(key string, vals []any) error {
+		pathTyped := isPathKey(key)
+		for _, v := range vals {
+			switch item := v.(type) {
+			case map[string]any:
+				if err := walkMap(item, false); err != nil {
 					return err
 				}
-			}
-		}
-	}
-	return nil
-}
-
-// confineSlice confines every map element of a nested array and recurses into
-// deeper arrays, mirroring blueprint's files[].path handling. Plain string
-// elements (JSON arrays of paths under a path-typed key) and []string values
-// are each treated as a path candidate, so a string list can never bypass the
-// gate by arriving as an array.
-func (g *Gate) confineSlice(key string, vals []any) error {
-	pathTyped := isPathKey(key)
-	for _, v := range vals {
-		switch item := v.(type) {
-		case map[string]any:
-			if err := g.confineMap(item); err != nil {
-				return err
-			}
-		case []any:
-			if err := g.confineSlice(key, item); err != nil {
-				return err
-			}
-		case string:
-			if !pathTyped || item == "" || valueCannotTraverse(item) {
-				continue
-			}
-			if err := g.gatePath(key, item); err != nil {
-				return err
-			}
-		case []string:
-			if !pathTyped {
-				continue
-			}
-			for _, p := range item {
-				if p == "" || valueCannotTraverse(p) {
-					continue
-				}
-				if err := g.gatePath(key, p); err != nil {
+			case []any:
+				if err := walkSlice(key, item); err != nil {
 					return err
 				}
+			case string:
+				if !pathTyped {
+					continue
+				}
+				if err := check(key, item); err != nil {
+					return err
+				}
+			case []string:
+				if !pathTyped {
+					continue
+				}
+				for _, p := range item {
+					if err := check(key, p); err != nil {
+						return err
+					}
+				}
 			}
 		}
+		return nil
 	}
-	return nil
+	walkMap = func(m map[string]any, top bool) error {
+		for key, val := range m {
+			pathTyped := isPathKey(key) || (top && toolKeys[key])
+			switch v := val.(type) {
+			case string:
+				if !pathTyped {
+					continue
+				}
+				if err := check(key, v); err != nil {
+					return err
+				}
+			case map[string]any:
+				if err := walkMap(v, false); err != nil {
+					return err
+				}
+			case []any:
+				if err := walkSlice(key, v); err != nil {
+					return err
+				}
+			case []string:
+				if !pathTyped {
+					continue
+				}
+				for _, p := range v {
+					if err := check(key, p); err != nil {
+						return err
+					}
+				}
+			}
+		}
+		return nil
+	}
+	return walkMap(args, true)
+}
+
+// IsPathKey reports whether key is classified as a path-typed argument by the
+// confinement gate.
+func IsPathKey(key string) bool { return isPathKey(key) }
+
+// isOutputModeSelector reports whether (tool, key, value) is a mode selector
+// accepted by kern_verify/kern_exec rather than a filesystem path.
+func isOutputModeSelector(toolName, key, value string) bool {
+	if key != "output" || (toolName != "kern_verify" && toolName != "kern_exec") {
+		return false
+	}
+	switch value {
+	case "summary", "failures", "full":
+		return true
+	}
+	if rest, ok := strings.CutPrefix(value, "tail:"); ok {
+		n, err := strconv.Atoi(rest)
+		return err == nil && n > 0
+	}
+	if rest, ok := strings.CutPrefix(value, "lines:"); ok {
+		lo, hi, ok := strings.Cut(rest, "-")
+		if !ok {
+			return false
+		}
+		a, err1 := strconv.Atoi(lo)
+		b, err2 := strconv.Atoi(hi)
+		return err1 == nil && err2 == nil && a > 0 && b >= a
+	}
+	return false
 }
 
 // isPathKey reports whether a tool-call argument key is path-typed: the

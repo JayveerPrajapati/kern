@@ -15,6 +15,7 @@ import (
 func TestRepairClaudeKernCommands(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	path := filepath.Join(home, ".claude.json")
 	body := `{
   "theme": "dark",

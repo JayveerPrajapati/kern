@@ -82,7 +82,7 @@ func TestFitContextMissingFileErrors(t *testing.T) {
 	if err == nil {
 		t.Fatalf("expected error for missing requested file, got nil")
 	}
-	if !strings.Contains(err.Error(), "does/not/exist.go") {
+	if !strings.Contains(err.Error(), filepath.FromSlash("does/not/exist.go")) && !strings.Contains(err.Error(), "does/not/exist.go") {
 		t.Fatalf("error should name the missing file, got: %v", err)
 	}
 }

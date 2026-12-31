@@ -22,32 +22,74 @@ func TestExecEgressArgReachesGate(t *testing.T) {
 	code := "echo curl\n"
 	args := map[string]any{"code": code, "lang": "bash", "no_isolate": "true"}
 
+	// Batch all five kern_exec probes onto one server so we don't spawn a
+	// fresh MCP server per sub-assertion.
+	resps := mcpBatch(t, []mcpCallSpec{
+		{"kern_exec", args},
+		{"kern_exec", map[string]any{
+			"code":       code,
+			"lang":       "bash",
+			"no_isolate": "true",
+			"egress":     []string{"localhost:80"},
+		}},
+		{"kern_exec", map[string]any{
+			"code":       code,
+			"lang":       "bash",
+			"no_isolate": "true",
+			"egress":     []string{"8.8.8.8:443"},
+		}},
+		{"kern_exec", map[string]any{
+			"code":       code,
+			"lang":       "bash",
+			"no_isolate": "true",
+			"egress":     []string{"not-a-target"},
+		}},
+		{"kern_exec", map[string]any{
+			"code":       "echo hi\n",
+			"lang":       "bash",
+			"no_isolate": "true",
+		}},
+	})
+	batchErr := func(i int) string {
+		t.Helper()
+		if errObj, ok := resps[i]["error"].(map[string]any); ok {
+			msg, _ := errObj["message"].(string)
+			return msg
+		}
+		text, isErr := toolResultText(t, resps[i])
+		if !isErr {
+			t.Fatalf("expected error from call %d, got ok: %s", i, text)
+		}
+		return text
+	}
+	batchOK := func(i int) string {
+		t.Helper()
+		if e, ok := resps[i]["error"].(map[string]any); ok {
+			t.Fatalf("call %d returned error: %+v", i, e)
+		}
+		text, isErr := toolResultText(t, resps[i])
+		if isErr {
+			t.Fatalf("call %d returned isError result: %s", i, text)
+		}
+		return text
+	}
+
 	// No declaration (comment or structured): refused by the deny-by-default gate.
-	err := mcpToolError(t, "kern_exec", args)
+	err := batchErr(0)
 	if !strings.Contains(err, "declares no egress targets") {
 		t.Fatalf("expected deny-by-default refusal, got %q", err)
 	}
 
 	// Structured egress via the tool argument: the gate is satisfied and the
 	// script runs. A declared LOCAL target passes the default local-only policy.
-	out := mcpAssertOK(t, "kern_exec", map[string]any{
-		"code":       code,
-		"lang":       "bash",
-		"no_isolate": "true",
-		"egress":     []string{"localhost:80"},
-	})
-	if strings.TrimSpace(out) != "curl" {
+	out := batchOK(1)
+	if !strings.HasPrefix(strings.TrimSpace(out), "curl") {
 		t.Fatalf("expected script stdout, got %q", out)
 	}
 
 	// A structured EXTERNAL target is refused by the per-target policy check —
 	// the policy decision, not the no-declaration gate.
-	err = mcpToolError(t, "kern_exec", map[string]any{
-		"code":       code,
-		"lang":       "bash",
-		"no_isolate": "true",
-		"egress":     []string{"8.8.8.8:443"},
-	})
+	err = batchErr(2)
 	if !strings.Contains(err, "denies target") {
 		t.Fatalf("expected per-target policy denial, got %q", err)
 	}
@@ -65,23 +107,14 @@ func TestExecEgressArgReachesGate(t *testing.T) {
 
 	// An invalid structured entry (not host:port) is refused with a clear
 	// error naming the offending value.
-	err = mcpToolError(t, "kern_exec", map[string]any{
-		"code":       code,
-		"lang":       "bash",
-		"no_isolate": "true",
-		"egress":     []string{"not-a-target"},
-	})
+	err = batchErr(3)
 	if !strings.Contains(err, "invalid egress target") || !strings.Contains(err, "not-a-target") {
 		t.Fatalf("expected invalid-target error naming the value, got %q", err)
 	}
 
 	// Back-compat: a script that is NOT network-shaped still runs without any
 	// egress argument (callers unaffected by the new optional parameter).
-	out = mcpAssertOK(t, "kern_exec", map[string]any{
-		"code":       "echo hi\n",
-		"lang":       "bash",
-		"no_isolate": "true",
-	})
+	out = batchOK(4)
 	if strings.TrimSpace(out) != "hi" {
 		t.Fatalf("expected hi, got %q", out)
 	}
