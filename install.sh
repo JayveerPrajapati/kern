@@ -478,7 +478,7 @@ post_install_verify() {
   elif [ "${KERN_ACCEL:-1}" = "0" ] || [ "${KERN_ACCEL_DISABLE:-0}" = "1" ]; then
     warn "kern-accel${exe} not found in $PREFIX (KERN_ACCEL=0 bypass)"
   elif [ "$mode" != "go-install" ]; then
-    die "kern-accel${exe} not found in $PREFIX — required sidecar missing (set KERN_ACCEL=0 to bypass)"
+    warn "kern-accel${exe} not bundled for this platform — running in pure-Go mode (install Rust or use Homebrew for kern-accel)"
   else
     warn "kern-accel${exe} not installed by go-install fallback (build rust/kern-accel with cargo or use a release archive)"
   fi
@@ -777,7 +777,25 @@ install_release() {
   elif [ "${KERN_ACCEL:-1}" = "0" ] || [ "${KERN_ACCEL_DISABLE:-0}" = "1" ]; then
     warn "kern-accel${exe} not in archive (KERN_ACCEL=0)"
   else
-    die "kern-accel${exe} missing from ${file} — set KERN_ACCEL=0 to install without the required sidecar"
+    [ -d "$HOME/.cargo/bin" ] && PATH="$HOME/.cargo/bin:$PATH"
+    if command -v cargo >/dev/null 2>&1; then
+      step "kern-accel${exe} not in archive — building locally from ${tag} with cargo..."
+      _accel_tmp="$(mktemp -d)"
+      if curl -fsSL "https://github.com/${REPO}/archive/refs/tags/${tag}.tar.gz" -o "$_accel_tmp/src.tar.gz" \
+        && tar -xzf "$_accel_tmp/src.tar.gz" -C "$_accel_tmp" \
+        && _accel_src="$(find "$_accel_tmp" -mindepth 1 -maxdepth 1 -type d | head -1)" \
+        && [ -f "$_accel_src/rust/kern-accel/Cargo.toml" ] \
+        && cargo build --release --locked --manifest-path "$_accel_src/rust/kern-accel/Cargo.toml" \
+        && [ -f "$_accel_src/rust/kern-accel/target/release/kern-accel${exe}" ]; then
+        install_bin "$_accel_src/rust/kern-accel/target/release/kern-accel${exe}" "$PREFIX/kern-accel${exe}" "kern-accel"
+        step "Built and installed kern-accel${exe} to $PREFIX"
+      else
+        warn "on-the-fly kern-accel build failed — continuing in pure-Go mode"
+      fi
+      rm -rf "$_accel_tmp"
+    else
+      warn "kern-accel${exe} not bundled for ${os}/${arch} and cargo not found — continuing in pure-Go mode (install Rust or use Homebrew for kern-accel)"
+    fi
   fi
 
   post_install_verify "$os"

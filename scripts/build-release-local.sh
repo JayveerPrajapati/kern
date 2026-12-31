@@ -59,12 +59,15 @@ rust_target_for() {
   esac
 }
 
+MISSING_ACCEL=()
+
 build_accel_into() {
   local os="$1" arch="$2" out_dir="$3"
   local ext=""
   [ "$os" = "windows" ] && ext=".exe"
   if ! command -v cargo >/dev/null 2>&1 || [ ! -f "$REPO_ROOT/rust/kern-accel/Cargo.toml" ]; then
     echo "    (skipping kern-accel: cargo not found)"
+    MISSING_ACCEL+=("${os}/${arch}")
     return 0
   fi
   local rtarget
@@ -80,13 +83,22 @@ build_accel_into() {
     cp "$REPO_ROOT/rust/kern-accel/target/release/kern-accel${ext}" "$out_dir/kern-accel${ext}"
   elif [ -n "$rtarget" ] && rustup target list --installed 2>/dev/null | grep -qx "$rtarget"; then
     echo "    + building kern-accel (${os}/${arch}, cross ${rtarget})..."
-    if cargo build --release --target "$rtarget" --manifest-path "$REPO_ROOT/rust/kern-accel/Cargo.toml"; then
+    local -a cargo_env=()
+    if [ "$rtarget" = "aarch64-unknown-linux-gnu" ] && command -v aarch64-linux-gnu-gcc >/dev/null 2>&1; then
+      cargo_env+=("CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc" "CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc")
+    fi
+    if [ "$rtarget" = "x86_64-pc-windows-gnu" ] && command -v x86_64-w64-mingw32-gcc >/dev/null 2>&1; then
+      cargo_env+=("CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc" "CC_x86_64_pc_windows_gnu=x86_64-w64-mingw32-gcc")
+    fi
+    if env ${cargo_env[@]+"${cargo_env[@]}"} cargo build --release --target "$rtarget" --manifest-path "$REPO_ROOT/rust/kern-accel/Cargo.toml"; then
       cp "$REPO_ROOT/rust/kern-accel/target/${rtarget}/release/kern-accel${ext}" "$out_dir/kern-accel${ext}"
     else
-      echo "    (warn: cross-build kern-accel for ${rtarget} failed; shipping Go-only for ${os}/${arch})"
+      echo "    (error: cross-build kern-accel for ${rtarget} failed)"
+      MISSING_ACCEL+=("${os}/${arch}")
     fi
   else
     echo "    (note: kern-accel skipped for ${os}/${arch}; install Rust target '${rtarget}' or build on native runner)"
+    MISSING_ACCEL+=("${os}/${arch}")
   fi
 }
 
@@ -179,3 +191,11 @@ echo "    per-OS kern-accel binaries (e.g. via scripts/bundle-release-accel.py"
 echo "    or Kiri Linux build) before publishing manual release archives."
 echo "Assets generated in: $DIST_DIR"
 ls -lh "$DIST_DIR"
+
+if [ "${#MISSING_ACCEL[@]}" -gt 0 ] && [ "${KERN_ALLOW_PARTIAL:-0}" != "1" ]; then
+  echo ""
+  echo "error: incomplete local release — missing kern-accel for: ${MISSING_ACCEL[*]}" >&2
+  echo "       Bundle the missing sidecars via scripts/bundle-release-accel.py, or set" >&2
+  echo "       KERN_ALLOW_PARTIAL=1 to acknowledge Go-only archives for those targets." >&2
+  exit 1
+fi

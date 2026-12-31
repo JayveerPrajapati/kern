@@ -180,7 +180,7 @@ function Verify-Kern {
         } elseif ($FromGoInstall) {
             Write-Warn "kern-accel.exe not installed by the go-install fallback (build it with 'cargo build --release --manifest-path rust/kern-accel/Cargo.toml' or use a release archive)"
         } else {
-            throw "kern-accel.exe not found in $PrefixDir - required sidecar missing (set `$env:KERN_ACCEL='0' to bypass)"
+            Write-Warn "kern-accel.exe not bundled for this platform - running in pure-Go mode (install Rust to build kern-accel locally)"
         }
     }
     $title = if ($PrevVersion) { "kern upgraded" } else { "kern installed" }
@@ -678,8 +678,9 @@ try {
     $mcp = Get-ChildItem -Path $tmp -Recurse -Filter "kern-mcp.exe" | Select-Object -First 1
     if ($mcp) { Copy-Binary -Source $mcp.FullName -Dest (Join-Path $Prefix "kern-mcp.exe") }
 
-    # kern-accel.exe is the required Rust sidecar accelerator; install it
-    # alongside kern.exe from the release archive (KERN_ACCEL=0 bypasses).
+    # kern-accel.exe: use bundled sidecar when present; otherwise build on the
+    # fly if cargo is already installed, or continue cleanly in pure-Go mode
+    # without forcing users to install Rust.
     $accel = Get-ChildItem -Path $tmp -Recurse -Filter "kern-accel.exe" | Select-Object -First 1
     if ($accel) {
         Copy-Binary -Source $accel.FullName -Dest (Join-Path $Prefix "kern-accel.exe")
@@ -687,7 +688,38 @@ try {
     } elseif ($env:KERN_ACCEL -eq "0" -or $env:KERN_ACCEL_DISABLE -eq "1") {
         Write-Warn "kern-accel.exe not in archive (KERN_ACCEL=0)"
     } else {
-        throw "kern-accel.exe missing from archive - set `$env:KERN_ACCEL='0' to install without the required sidecar"
+        $cargoBin = Get-Command cargo -ErrorAction SilentlyContinue
+        if (-not $cargoBin -and (Test-Path (Join-Path $env:USERPROFILE ".cargo\bin\cargo.exe"))) {
+            $env:PATH = "$(Join-Path $env:USERPROFILE '.cargo\bin');$env:PATH"
+            $cargoBin = Get-Command cargo -ErrorAction SilentlyContinue
+        }
+        if ($cargoBin) {
+            Write-Step "kern-accel.exe not in archive - building locally from $tag with cargo..."
+            $accelTmp = Join-Path $tmp "kern-accel-src"
+            New-Item -ItemType Directory -Force -Path $accelTmp | Out-Null
+            try {
+                $srcZip = Join-Path $accelTmp "src.zip"
+                Invoke-WebRequest -Uri "https://github.com/$Repo/archive/refs/tags/$tag.zip" -OutFile $srcZip -UseBasicParsing
+                Expand-Archive -LiteralPath $srcZip -DestinationPath $accelTmp -Force
+                $manifest = Get-ChildItem -Path $accelTmp -Recurse -Filter "Cargo.toml" | Where-Object { $_.FullName -match "rust\\kern-accel\\Cargo\.toml$" } | Select-Object -First 1
+                if ($manifest) {
+                    & cargo build --release --locked --manifest-path $manifest.FullName
+                    $builtAccel = Join-Path (Split-Path $manifest.FullName -Parent) "target\release\kern-accel.exe"
+                    if ($LASTEXITCODE -eq 0 -and (Test-Path $builtAccel)) {
+                        Copy-Binary -Source $builtAccel -Dest (Join-Path $Prefix "kern-accel.exe")
+                        Write-Host "installed: $(Join-Path $Prefix 'kern-accel.exe') (built locally with cargo)" -ForegroundColor Green
+                    } else {
+                        Write-Warn "on-the-fly kern-accel.exe build failed - continuing in pure-Go mode"
+                    }
+                } else {
+                    Write-Warn "rust/kern-accel/Cargo.toml not found in $tag source archive - continuing in pure-Go mode"
+                }
+            } catch {
+                Write-Warn "on-the-fly kern-accel.exe build failed ($($_.Exception.Message)) - continuing in pure-Go mode"
+            }
+        } else {
+            Write-Warn "kern-accel.exe not bundled for this platform and cargo not found - continuing in pure-Go mode (install Rust for kern-accel)"
+        }
     }
 
     # Best-effort cleanup of binaries renamed aside by a previous update.
