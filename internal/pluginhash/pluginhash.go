@@ -178,4 +178,5 @@ var shipped = map[string]bool{
 	"d6228ee34e272afe8419d14199c73e2ec7d16c937d7ec37a3f144ced90d2b5ff": true, // 2026-11-20 Phase 0.1: concise default + explicit evidence mode for kern_explore
 	"1d2c90eb8869afbe7055b131dda33621c041726764ec937f2d8bc73adc3aae04": true, // 2026-11-20 Phase 0.2: balanced mode with top callers/callees/affected files
 	"cfc3abce04f2cdb81e99ac9cf841adb18dff06c1fb8ea65f03d86b847af3c280": true, // 2026-11-20 Phase 1: kern_probe promoted to the default surface
+	"1b9fc669539979ed39adb16df1480944b07dde6fa0a2caee3cfd8f07d32d296a": true, // current embedded opencode plugin asset
 }

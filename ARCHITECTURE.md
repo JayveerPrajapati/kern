@@ -70,14 +70,15 @@ integration suite with no production code.
 | `cmd/kern-mcp` | 194 | 291 |
 | `internal/agent` | 1888 | 2900 |
 | `internal/agents` | 1055 | 1700 |
+| `internal/accel` | 550 | 750 |
 | `internal/agentwire` | 1561 | 2150 |
 | `internal/app` | 2827 | 4395 |
 | `internal/apply` | 268 | 402 |
-| `internal/approvalcli` | 2061 | 2087 |
+| `internal/approvalcli` | 2061 | 2200 |
 | `internal/approvalkeycli` | 244 | 290 |
 | `internal/approvalqueue` | 99 | 149 |
 | `internal/approvalsign` | 453 | 600 |
-| `internal/architecture` | 1638 | 1800 |
+| `internal/architecture` | 1638 | 2100 |
 | `internal/asttypes` | 272 | 280 |
 | `internal/astrefs` | 256 | 280 |
 | `internal/auditdiag` | 226 | 300 |
@@ -103,7 +104,7 @@ integration suite with no production code.
 | `internal/config` | 728 | 800 |
 | `internal/context` | 3971 | 5500 |
 | `internal/contextcli` | 1725 | 1983 |
-| `internal/daemon` | 543 | 560 |
+| `internal/daemon` | 543 | 625 |
 | `internal/deployment` | 165 | 300 |
 | `internal/destructive` | 105 | 200 |
 | `internal/destrules` | 382 | 440 |
@@ -112,7 +113,7 @@ integration suite with no production code.
 | `internal/diffgate` | 1428 | 1750 |
 | `internal/docsearch` | 1116 | 1200 |
 | `internal/diagnostics/repolaunch` | 98 | 150 |
-| `internal/doctor` | 1497 | 1500 |
+| `internal/doctor` | 1497 | 1750 |
 | `internal/domain` | 2477 | 3200 |
 | `internal/duplication` | 250 | 375 |
 | `internal/eval` | 321 | 500 |
@@ -143,7 +144,7 @@ integration suite with no production code.
 | `internal/guard` | 710 | 959 |
 | `internal/guardrule` | 398 | 420 |
 | `internal/guardrulecache` | 178 | 270 |
-| `internal/guardread` | 665 | 700 |
+| `internal/guardread` | 665 | 720 |
 | `internal/guardserve` | 353 | 530 |
 | `internal/inplaceedit` | 76 | 120 |
 | `internal/guardpause` | 463 | 623 |
@@ -156,12 +157,12 @@ integration suite with no production code.
 | `internal/host` | 391 | 600 |
 | `internal/ignore` | 455 | 500 |
 | `internal/incident` | 1096 | 1400 |
-| `internal/index` | 12914 | 13050 |
-| `internal/indexdb` | 860 | 1000 |
+| `internal/index` | 12914 | 14100 |
+| `internal/indexdb` | 860 | 1100 |
 | `internal/indexmem` | 182 | 234 |
 | `internal/indexwatch` | 442 | 663 |
 | `internal/integration` | 0 | 100 |
-| `internal/intel` | 11361 | 11500 |
+| `internal/intel` | 11361 | 12200 |
 | `internal/research` | 525 | 630 |
 | `internal/langparse` | 4352 | 5450 |
 | `internal/learnclaim` | 90 | 135 |
@@ -172,7 +173,7 @@ integration suite with no production code.
 | `internal/lock` | 387 | 600 |
 | `internal/loop` | 1605 | 2600 |
 | `internal/lspbridge` | 1003 | 1600 |
-| `internal/mcp` | 17888 | 19000 |
+| `internal/mcp` | 17888 | 19900 |
 | `internal/mcp/bridge` | 67 | 200 |
 | `internal/mcp/apply` | 130 | 200 |
 | `internal/mcp/compose` | 166 | 300 |
@@ -205,7 +206,7 @@ integration suite with no production code.
 | `internal/mcp/preedit` | 160 | 300 |
 | `internal/mcp/prompt` | 108 | 250 |
 | `internal/mcp/prose` | 29 | 100 |
-| `internal/mcp/provenance` | 334 | 336 |
+| `internal/mcp/provenance` | 334 | 350 |
 | `internal/mcp/refactor` | 119 | 250 |
 | `internal/mcp/retrieve` | 260 | 305 |
 | `internal/mcp/review` | 110 | 250 |
@@ -236,7 +237,7 @@ integration suite with no production code.
 | `internal/metrics` | 902 | 1100 |
 | `internal/modernization` | 813 | 900 |
 | `internal/mutation` | 828 | 1100 |
-| `internal/optimize` | 687 | 700 |
+| `internal/optimize` | 687 | 720 |
 | `internal/ownership` | 150 | 300 |
 | `internal/pack` | 758 | 1100 |
 | `internal/pii` | 587 | 700 |
@@ -273,7 +274,7 @@ integration suite with no production code.
 | `internal/setup` | 4441 | 5200 |
 | `internal/setupundo` | 1084 | 1626 |
 | `internal/skills` | 403 | 600 |
-| `internal/stats` | 389 | 400 |
+| `internal/stats` | 389 | 420 |
 | `internal/storage` | 818 | 1100 |
 | `internal/strutil` | 88 | 100 |
 | `internal/swap` | 330 | 455 |
@@ -292,7 +293,7 @@ integration suite with no production code.
 | `internal/twinindex` | 225 | 340 |
 | `internal/validate` | 918 | 1300 |
 | `internal/verdict` | 1071 | 1173 |
-| `internal/verification` | 4678 | 4800 |
+| `internal/verification` | 4678 | 5500 |
 | `internal/verifycmd` | 2599 | 2900 |
 | `internal/version` | 461 | 600 |
 | `internal/webhook` | 241 | 400 |

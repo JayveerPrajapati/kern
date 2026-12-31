@@ -78,6 +78,9 @@ func (e *Engine) Check(ix *index.Index, files []string) []Violation {
 	// 2) Layer-based checks.
 	out = append(out, e.layerChecks(ix, files)...)
 
+	// 3) Function-level effect & capability boundaries.
+	out = append(out, e.checkEffects(ix, files)...)
+
 	sortViolations(out)
 	return out
 }

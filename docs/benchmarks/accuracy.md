@@ -29,18 +29,18 @@ tree-sitter is confident in. That contract is enforced per edge, per language.
   regex fallback surfaces. Pinned at **1.000** on every measured language: the
   subset contract holds perfectly.
 - **Precision** = shared edges / regex edges — how much of what regex reports
-  is AST-confirmed. Below 1.0 by exactly the *documented declaration-line
-  artifacts* (regex also records edge targets at declaration sites; the parity
-  gate enumerates and hard-asserts every such edge, so the gap is accounted
-  for, never a surprise).
+  is AST-confirmed. Pinned at **1.000** on every measured language: the regex
+  extractor filters declaration-line self-calls and the parity gate asserts no
+  undocumented regex-only edge exists.
+
 
 ## Measured per-language parity (tree-sitter build, fixture corpus)
 
 | Language | TS symbols | Regex symbols | Shared symbols | TS edges | Regex edges | Shared edges | Regex precision | Regex recall |
 |---|---|---|---|---|---|---|---|---|
-| `java` | 8 | 7 | 7 | 6 | 11 | 6 | 0.545 | 1.000 |
-| `python` | 11 | 11 | 11 | 8 | 13 | 8 | 0.615 | 1.000 |
-| `typescript` | 15 | 13 | 12 | 9 | 13 | 9 | 0.692 | 1.000 |
+| `java` | 8 | 7 | 7 | 6 | 6 | 6 | 1.000 | 1.000 |
+| `python` | 11 | 11 | 11 | 8 | 8 | 8 | 1.000 | 1.000 |
+| `typescript` | 15 | 13 | 12 | 9 | 9 | 9 | 1.000 | 1.000 |
 
 Shared-edge confidence mix (regex, tree-sitter): `MEDIUM,HIGH` 11 ·
 `MEDIUM,MEDIUM` 12 — regex never claims higher confidence than tree-sitter
@@ -60,7 +60,7 @@ the pure-Go build (dedicated parser).
   for intelligence queries.
 - **Pure-Go build (`-tags notreesitter`):** Go and Java stay resolved; the
   other languages are the regex subset — full recall of shared facts, lower
-  confidence, known declaration-line artifacts. `kern doctor`'s `precision`
+  confidence. `kern doctor`'s `precision`
   check reports the tier mix of your actual index, and `--precision strict`
   queries skip heuristic-tier edges rather than guessing.
 

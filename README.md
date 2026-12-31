@@ -17,7 +17,7 @@
 [![Gemini](https://img.shields.io/badge/Gemini-supported-blueviolet.svg)](docs/installation.md)
 [![+9 more](https://img.shields.io/badge/%2B9_more_surfaces-blueviolet.svg)](docs/installation.md)
 
-**18 Languages · 76 CLI Commands · 11 Default / 35 in full mode · Optional Rust `kern-accel` · 100% Local**
+**18 Languages · 76 CLI Commands · 11 Default / 35 in full mode · Rust `kern-accel` Sidecar · 100% Local**
 
 [Quickstart](#quickstart) ·
 [Why kern](#why-kern) ·
@@ -32,7 +32,7 @@
 
 ## Quickstart
 
-Pick your install method (all 5 include `kern`, `kern-mcp`, and the optional Rust `kern-accel` sidecar):
+Pick your install method (all 5 include `kern`, `kern-mcp`, and the required Rust `kern-accel` sidecar):
 
 ```bash
 # macOS / Linux
@@ -68,10 +68,10 @@ Naive agents read whole files and grep strings — burning tokens, missing indir
 
 | Selling point | What you get |
 |---|---|
-| **Sub-100 ms agent loop** | Warm `kern_context`, `kern_graph`, `kern_search`, and `kern_explore` return in ~35–75 ms; native Windows & Unix daemons keep queries fast |
-| **Optional Rust `kern-accel`** | Bundled `3.4 MB` sidecar: AVX2 vector search, **53× faster** Aho-Corasick secret prefilter, offline 256-dim embeddings — auto-fallback to pure Go |
-| **Surgical context & blast radius** | Exact definitions, callers, callees, transitive impact, and covering tests without whole-file dumps |
-| **Safe editing & governance** | Risk-gated execution, workspace confinement, approval gates, and syntax-checked `kern_edit_symbol` |
+| **Sub-100 ms agent loop** | Warm `kern_context`, `kern_graph`, `kern_search`, and `kern_explore` return in ~35–75 ms; cached `kern_buddy` digests return in ~1 ms, with proactive idle session revocation & SQLite slim mode |
+| **Rust `kern-accel` sidecar** | Required, co-installed `~3.7 MB` sidecar (`KERN_ACCEL=0` bypass): hot `vec_search` cache, parallel `dirty_files`/`search_text`/`sec_scan_prefilter`, `effect_propagate`, `blast_radius`, and `communities` |
+| **Surgical context & blast radius** | Exact definitions, callers, callees, transitive impact, `?`-opaque polymorphic safety, and semantic snapshot diffs without whole-file dumps |
+| **Polyglot verify & safe edits** | Unified `.kern/architecture.yaml` + `.kern/boundaries.json` effect boundaries, multi-ecosystem lint/CVE (`--no-cve`), LSP diagnostics, Tree-sitter post-edit syntax gate in `kern_edit_symbol`, and `KERN_MAX_DIAG_TOKENS` compression |
 | **100% local & auditable** | Zero telemetry, automatic secret/PII masking, SQLite/FTS persistence, and a tamper-evident audit chain |
 | **Ecosystem ready** | SCIP import (`kern index --scip`), opt-in LSP enrichment, `kern doctor --fix`, and `server.json` for MCP registries |
 
@@ -118,7 +118,8 @@ kern guard              # architecture boundary check
 
 # Operate
 kern doctor --fix       # diagnose and auto-repair index/wiring
-kern optimize --kind log <file>   # deterministic offline log compaction
+kern optimize --kind prompt <file>  # deterministic prompt compaction
+kern optimize --kind log <file>     # deterministic offline log compaction & compression
 kern stats              # local token-saving stats
 ```
 
@@ -129,6 +130,6 @@ Full reference: [docs/cli-reference.md](docs/cli-reference.md).
 ## Security & ecosystem
 
 - **Defaults:** no telemetry, no background network calls, no unapproved machine-wide writes, workspace-confined reads, approval-gated HIGH/CRITICAL exec, automatic PII/secret masking. See [docs/security/overview.md](docs/security/overview.md) and [SECURITY.md](SECURITY.md).
-- **18 languages:** Go (`go/ast`), plus 12 tree-sitter grammars in the default build (Java, Python, JS, TS, Rust, C, C++, C#, Ruby, PHP, Shell, Dart) and CSS, HTML, Markdown, JSON, YAML. **74 frameworks** recognized.
+- **18 languages:** Go (`go/ast`), 13 tree-sitter grammars in the default build (Go, Python, JavaScript, TypeScript/TSX, C, C++, Java, Rust, Ruby, PHP, Shell, CSS, Dart), plus heuristic support for C#, HTML, Markdown, JSON, YAML. **74 frameworks** recognized.
 - **14 agent surfaces:** opencode, Claude Code, Cursor, Codex, Gemini CLI, VS Code, Windsurf, Zed, Antigravity, GitHub Copilot, Continue, Qwen, Qoder, Kiro.
 - **License:** [MIT](LICENSE) © 2026 Jayveer Prajapati.

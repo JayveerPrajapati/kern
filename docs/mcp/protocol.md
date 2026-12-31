@@ -49,8 +49,8 @@ kern-mcp --http :8080 --tls-cert cert.pem --tls-key key.pem   # TLS
   auto-selection falls back to loopback TCP on `127.0.0.1:8080` only on Windows
   (no unix sockets) or when the legacy behavior is forced with
   `KERN_MCP_TRANSPORT=tcp`. The socket is unlinked on clean shutdown.
-- Explicit TCP binds are **loopback only**; non-loopback binds are rejected for
-  security.
+- Explicit TCP binds are **loopback only**: `0.0.0.0` and `::` are rewritten to
+  `127.0.0.1`, and any other non-loopback host is rejected for security.
 - An HTTP **Origin check** applies on every request.
 - **TLS is optional and opt-in**: `--tls-cert` / `--tls-key` flags, or the
   `KERN_MCP_TLS_CERT` / `KERN_MCP_TLS_KEY` environment variables. TLS protects the

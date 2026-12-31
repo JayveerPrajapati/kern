@@ -182,10 +182,9 @@ jobs:
           tags: ""
           native: "true"
 
-  # Native Rust builds of the optional kern-accel sidecar. Only targets with a
-  # native GitHub runner are built; the release job bundles each binary into
-  # the matching kern archive below. The Go binaries keep working standalone
-  # (pure-Go fallback) on platforms without an accel build.
+  # Native Rust builds of the required kern-accel sidecar. Every target with a
+  # native GitHub runner is built and bundled into the matching kern archive
+  # below (KERN_ACCEL=0 is the explicit runtime/installer opt-out).
   build-accel:
     name: build-accel ${{ matrix.target }}
     needs: [test, changelog, review]
